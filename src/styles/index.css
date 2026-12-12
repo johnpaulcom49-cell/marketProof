@@ -1,0 +1,178 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Surfaces — deep charcoal, slightly green-tinted */
+  --color-ink-975: #080b0a;
+  --color-ink-950: #0b0e0d;
+  --color-ink-900: #0e1211;
+  --color-ink-850: #121716;
+  --color-ink-800: #161c1b;
+  --color-ink-750: #1a2120;
+  --color-ink-700: #222a29;
+  --color-line: #26302d;
+  --color-line-soft: #1b2422;
+
+  /* Accent */
+  --color-mint-200: #a7f3d0;
+  --color-mint-300: #6ee7b7;
+  --color-mint-400: #34d399;
+  --color-mint-500: #10b981;
+  --color-mint-600: #059669;
+
+  /* Type */
+  --color-paper: #e9eeeb;
+  --color-muted: #97a49f;
+  --color-faint: #66756f;
+
+  /* Semantic */
+  --color-amber-warn: #f2b44c;
+  --color-red-fail: #f07373;
+
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02) inset, 0 18px 48px -32px rgba(0, 0, 0, 0.9);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-ink-950 font-sans text-paper antialiased;
+  font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
+}
+
+/* A single, restrained page grid used behind the landing hero. */
+.hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(38, 48, 45, 0.4) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(38, 48, 45, 0.4) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, black, transparent 88%);
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 88%);
+}
+
+.hero-glow {
+  background: radial-gradient(ellipse 50% 45% at 72% 8%, rgba(52, 211, 153, 0.09), transparent 70%);
+}
+
+::selection {
+  background: rgba(52, 211, 153, 0.26);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-mint-400);
+  outline-offset: 2px;
+}
+
+/* Thin, product-like scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a3432 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2a3432;
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------- Motion (subtle, purposeful) ---------- */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(9px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.rise {
+  animation: rise-in 0.5s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.rise-1 {
+  animation-delay: 0.06s;
+}
+.rise-2 {
+  animation-delay: 0.12s;
+}
+.rise-3 {
+  animation-delay: 0.18s;
+}
+.rise-4 {
+  animation-delay: 0.24s;
+}
+
+@keyframes soft-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.pulse-dot {
+  animation: soft-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes scan-line {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+.scan-line::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgba(52, 211, 153, 0.14), transparent);
+  animation: scan-line 1.4s ease-in-out infinite;
+}
+
+/* Score bars animate when data resolves */
+.score-fill {
+  transition: width 0.7s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .pulse-dot {
+    animation: none;
+  }
+  .scan-line::after {
+    animation: none;
+  }
+  .score-fill {
+    transition: none;
+  }
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+    color: #111;
+  }
+  .print-plain {
+    background: #fff !important;
+    border-color: #ddd !important;
+    color: #111 !important;
+  }
+}
