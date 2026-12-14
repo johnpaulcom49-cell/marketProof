@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { env } from "../config/env.js";
 import { HttpError } from "../utils/httpError.js";
-import { verifyApiKey } from "../services/supabase.service.js";
+import { verifyApiKey, verifySupabaseUser } from "../services/supabase.service.js";
 
 const readBearer = (req) => {
   const header = req.get("authorization") || "";
@@ -17,9 +17,8 @@ const safeEqual = (a, b) => {
 };
 
 /**
- * Optional API-key gate. With REQUIRE_API_KEY=1 every /api/v1 request must carry
- * a valid key. Developer key-management routes fail closed: they require
- * MARKETPROOF_ADMIN_KEY and never fall back to an unauthenticated bypass.
+ * User sessions or API keys authenticate /api/v1. Developer key-management
+ * routes remain admin-only and never fall back to an unauthenticated bypass.
  */
 export const requireApiKey = ({ adminOnly = false } = {}) => async (req, res, next) => {
   const raw = readBearer(req) || req.get("x-api-key") || null;
@@ -65,13 +64,75 @@ export const requireApiKey = ({ adminOnly = false } = {}) => async (req, res, ne
   }
 
   req.apiKey = key;
+  req.workspaceKey = key.workspaceKey || env.workspaceKey;
   return next();
 };
 
-/** Apply the global key requirement only when explicitly enabled. */
-export const optionalApiKey = (req, res, next) => {
-  if (!env.requireApiKey) return next();
-  return requireApiKey()(req, res, next);
+/** Accept a Supabase user session for the browser or a scoped API key for clients. */
+export const optionalApiKey = async (req, res, next) => {
+  req.workspaceKey = env.workspaceKey;
+  const bearer = readBearer(req);
+  const raw = bearer || req.get("x-api-key") || null;
+
+  if (!raw) {
+    if (!env.requireApiKey) return next();
+    return next(
+      new HttpError(
+        401,
+        "missing_authentication",
+        "Sign in or provide a bearer API key",
+        undefined,
+        { expose: true },
+      ),
+    );
+  }
+
+  try {
+    if (env.adminApiKey && safeEqual(raw, env.adminApiKey)) {
+      req.apiKey = {
+        id: "admin",
+        workspaceKey: env.workspaceKey,
+        label: "Admin key",
+        scopes: ["*"],
+        source: "env",
+      };
+      return next();
+    }
+
+    if (env.developerApiKey && safeEqual(raw, env.developerApiKey)) {
+      req.apiKey = await verifyApiKey(raw);
+      req.workspaceKey = req.apiKey.workspaceKey || env.workspaceKey;
+      return next();
+    }
+
+    if (bearer && bearer.split(".").length === 3) {
+      const user = await verifySupabaseUser(bearer);
+      if (user?.id) {
+        req.user = user;
+        req.workspaceKey = user.id;
+        return next();
+      }
+      return next(
+        new HttpError(401, "invalid_authentication", "The session is invalid or expired", undefined, {
+          expose: true,
+        }),
+      );
+    }
+
+    const key = await verifyApiKey(raw);
+    if (key) {
+      req.apiKey = key;
+      req.workspaceKey = key.workspaceKey || env.workspaceKey;
+      return next();
+    }
+    return next(
+      new HttpError(401, "invalid_authentication", "The session or API key is invalid or expired", undefined, {
+        expose: true,
+      }),
+    );
+  } catch (error) {
+    return next(error);
+  }
 };
 
 /**

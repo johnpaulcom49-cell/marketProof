@@ -94,10 +94,10 @@ export default function DashboardPage() {
     return (dashboard.recent || []).slice(0, 5);
   }, [recent, dashboard.recent]);
 
-  const scoredTokens = watchTokens.filter((token) => Number.isFinite(token.score));
-  const averageScore = scoredTokens.length
-    ? Math.round(scoredTokens.reduce((sum, token) => sum + token.score, 0) / scoredTokens.length)
-    : null;
+  const reviewStatuses = new Set(["warning", "attention_required"]);
+  const needsReview = watchTokens.filter((token) =>
+    reviewStatuses.has(token.verificationStatus || token.verificationSummary?.overallStatus),
+  ).length;
   const alerts = dashboard.alerts || [];
   const highAlerts = alerts.filter((alert) => alert.severity === "high").length;
   const firstName = profile.name?.trim()?.split(" ")[0];
@@ -174,12 +174,12 @@ export default function DashboardPage() {
           icon={Bookmark}
         />
         <StatCard
-          label="Watchlist quality"
-          value={averageScore ?? "—"}
-          unit={averageScore ? "/ 100" : undefined}
-          hint="Mean quality score of watched tokens"
+          label="Needs review"
+          value={watchlist.length && !watchTokens.length ? "—" : needsReview}
+          unit={needsReview === 1 ? "token" : "tokens"}
+          hint="Warnings or attention-required findings in latest quotes"
           icon={Gauge}
-          tone={averageScore && averageScore < 65 ? "warn" : "default"}
+          tone={needsReview ? "warn" : "default"}
         />
         <StatCard
           label="Open alerts"
@@ -257,7 +257,11 @@ export default function DashboardPage() {
               <div className="flex items-center gap-2">
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
-                    source.state === "live" ? "bg-mint-400" : "bg-amber-warn"
+                    source.state === "unavailable"
+                      ? "bg-red-fail"
+                      : source.state === "live"
+                        ? "bg-mint-400"
+                        : "bg-amber-warn"
                   }`}
                   aria-hidden
                 />
@@ -271,10 +275,20 @@ export default function DashboardPage() {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft px-5 py-2.5 text-[10px] text-faint">
-          <ShieldCheck className="h-3 w-3 shrink-0 text-mint-400" aria-hidden />
+          {persistence?.mode === "unavailable" ? (
+            <CircleAlert className="h-3 w-3 shrink-0 text-red-fail" aria-hidden />
+          ) : (
+            <ShieldCheck className="h-3 w-3 shrink-0 text-mint-400" aria-hidden />
+          )}
           <span>
             {persistence
-              ? `Persistence: ${persistence.mode === "supabase" ? "Supabase" : "in-process memory"}.`
+              ? `Persistence: ${
+                  persistence.mode === "supabase"
+                    ? "Supabase"
+                    : persistence.mode === "unavailable"
+                      ? "unavailable"
+                      : "in-process memory"
+                }.`
               : "See Settings for integration status."}
           </span>
           <span aria-hidden>·</span>

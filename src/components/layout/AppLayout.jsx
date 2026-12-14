@@ -16,6 +16,7 @@ import {
 import { Logo } from "../ui.jsx";
 import TokenSearch from "../TokenSearch.jsx";
 import { useApp } from "../../context/AppContext.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const WORKSPACE_NAV = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
@@ -62,7 +63,7 @@ function NavItem({ to, label, icon: Icon, end, badge, onNavigate }) {
   );
 }
 
-function SidebarBody({ onNavigate }) {
+function SidebarBody({ onNavigate, onExit, authRequired }) {
   const { profile, watchlist } = useApp();
   const navigate = useNavigate();
   const initials = (profile.name || "MP")
@@ -142,9 +143,9 @@ function SidebarBody({ onNavigate }) {
           </Link>
           <button
             type="button"
-            title="Back to marketing site"
-            aria-label="Back to marketing site"
-            onClick={() => navigate("/")}
+            title={authRequired ? "Sign out" : "Back to marketing site"}
+            aria-label={authRequired ? "Sign out" : "Back to marketing site"}
+            onClick={onExit || (() => navigate("/"))}
             className="rounded-md p-1.5 text-muted transition hover:bg-ink-800 hover:text-paper"
           >
             <LogOut className="h-4 w-4" aria-hidden />
@@ -157,7 +158,10 @@ function SidebarBody({ onNavigate }) {
 
 export default function AppLayout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const { profile } = useApp();
+  const [authError, setAuthError] = useState(null);
+  const navigate = useNavigate();
+  const { authRequired, signOut } = useAuth();
+  const { profile, watchlistSyncError } = useApp();
   const initials = (profile.name || "MP")
     .split(" ")
     .map((part) => part[0])
@@ -165,6 +169,20 @@ export default function AppLayout() {
     .slice(0, 2)
     .join("")
     .toUpperCase();
+
+  const exitWorkspace = async () => {
+    setAuthError(null);
+    if (!authRequired) {
+      navigate("/");
+      return;
+    }
+    try {
+      await signOut();
+      navigate("/");
+    } catch (error) {
+      setAuthError(error.message || "Could not sign out. Try again.");
+    }
+  };
 
   return (
     <div className="min-h-screen bg-ink-950 lg:flex">
@@ -176,7 +194,7 @@ export default function AppLayout() {
       </a>
 
       <aside className="no-print sticky top-0 hidden h-screen w-64 shrink-0 border-r border-line-soft bg-ink-900 lg:block">
-        <SidebarBody />
+        <SidebarBody onExit={exitWorkspace} authRequired={authRequired} />
       </aside>
 
       {drawerOpen && (
@@ -194,7 +212,11 @@ export default function AppLayout() {
             >
               <X className="h-5 w-5" aria-hidden />
             </button>
-            <SidebarBody onNavigate={() => setDrawerOpen(false)} />
+            <SidebarBody
+              onNavigate={() => setDrawerOpen(false)}
+              onExit={exitWorkspace}
+              authRequired={authRequired}
+            />
           </aside>
         </div>
       )}
@@ -250,6 +272,16 @@ export default function AppLayout() {
         </header>
 
         <main id="main-content" className="mx-auto w-full max-w-[1180px] px-4 py-6 sm:px-6 sm:py-8">
+          {watchlistSyncError && (
+            <p className="mb-5 rounded-md border border-amber-warn/25 bg-amber-warn/[0.06] px-4 py-3 text-xs leading-relaxed text-amber-warn" role="alert">
+              Watchlist sync issue: {watchlistSyncError} Your changes remain saved in this browser.
+            </p>
+          )}
+          {authError && (
+            <p className="mb-5 rounded-md border border-red-fail/30 bg-red-fail/[0.06] px-4 py-3 text-xs leading-relaxed text-red-fail" role="alert">
+              {authError}
+            </p>
+          )}
           <Outlet />
         </main>
       </div>

@@ -5,7 +5,7 @@ import { Card } from "../ui.jsx";
 const STEPS = [
   "Resolve mint address and token metadata",
   "Retrieve prices, liquidity and activity",
-  "Cross-check freshness and source agreement",
+  "Compare timestamped price and pool observations",
   "Assemble the evidence-backed report",
 ];
 

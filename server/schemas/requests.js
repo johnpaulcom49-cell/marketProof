@@ -30,6 +30,14 @@ export const tokenParamsSchema = z.object({
   token: z.string().trim().min(1, "Token reference is required").max(120),
 });
 
+export const tokenIdParamsSchema = z.object({
+  tokenId: z.string().trim().min(1, "Token id is required").max(120),
+});
+
+export const idParamsSchema = z.object({
+  id: z.string().trim().min(1, "Id is required").max(120),
+});
+
 export const ohlcvParamsSchema = z.object({
   address: mint,
   timeframe: z.enum(["minute", "hour", "day"]).default("hour"),

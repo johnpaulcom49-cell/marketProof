@@ -34,7 +34,6 @@ const save = (key, value) => {
 
 export const DEFAULT_SETTINGS = {
   currency: "USD", // "USD" | "NGN" — affects display formatting app-wide
-  emailAlerts: true,
   stalePriceAlertMins: 15,
   spreadAlertPct: 1,
   monitoringEnabled: true,
@@ -42,7 +41,6 @@ export const DEFAULT_SETTINGS = {
   priceChangeAlertPct: 5,
   liquidityDecreaseAlertPct: 20,
   volumeChangeAlertPct: 100,
-  weeklyDigest: false,
 };
 export const DEFAULT_PROFILE = {
   name: "",
@@ -64,29 +62,41 @@ const tokenSummary = (token) => ({
   score: token.score ?? null,
   confidence: token.confidence ?? null,
   verdict: token.verdict ?? null,
+  verificationStatus: token.verificationStatus ?? token.verification?.overallStatus ?? null,
+  verificationStatusLabel: token.verificationStatusLabel ?? token.verification?.overallStatusLabel ?? null,
   updatedMinsAgo: token.updatedMinsAgo ?? null,
   spark: Array.isArray(token.spark) ? token.spark.slice(-22) : [],
 });
 
-export function AppProvider({ children }) {
-  const [hasStoredWatchlist] = useState(
-    () => typeof localStorage !== "undefined" && localStorage.getItem(KEYS.watchlist) !== null,
+export function AppProvider({ children, userId = null }) {
+  const storageKeys = useMemo(
+    () =>
+      userId
+        ? Object.fromEntries(
+            Object.entries(KEYS).map(([name]) => [name, `mp-user-${userId}-${name}`]),
+          )
+        : KEYS,
+    [userId],
   );
-  const [watchlist, setWatchlist] = useState(() => load(KEYS.watchlist, []));
-  const [recent, setRecent] = useState(() => load(KEYS.recent, []));
+  const [hasStoredWatchlist] = useState(
+    () => typeof localStorage !== "undefined" && localStorage.getItem(storageKeys.watchlist) !== null,
+  );
+  const [watchlistSyncError, setWatchlistSyncError] = useState(null);
+  const [watchlist, setWatchlist] = useState(() => load(storageKeys.watchlist, []));
+  const [recent, setRecent] = useState(() => load(storageKeys.recent, []));
   const [settings, setSettingsState] = useState(() => ({
     ...DEFAULT_SETTINGS,
-    ...load(KEYS.settings, {}),
+    ...load(storageKeys.settings, {}),
   }));
   const [profile, setProfile] = useState(() => ({
     ...DEFAULT_PROFILE,
-    ...load(KEYS.profile, {}),
+    ...load(storageKeys.profile, {}),
   }));
 
-  useEffect(() => save(KEYS.watchlist, watchlist), [watchlist]);
-  useEffect(() => save(KEYS.recent, recent), [recent]);
-  useEffect(() => save(KEYS.settings, settings), [settings]);
-  useEffect(() => save(KEYS.profile, profile), [profile]);
+  useEffect(() => save(storageKeys.watchlist, watchlist), [storageKeys, watchlist]);
+  useEffect(() => save(storageKeys.recent, recent), [storageKeys, recent]);
+  useEffect(() => save(storageKeys.settings, settings), [storageKeys, settings]);
+  useEffect(() => save(storageKeys.profile, profile), [storageKeys, profile]);
 
   // First visit: hydrate the watchlist from the server so a persisted
   // workspace follows the account. Local edits afterwards win.
@@ -98,8 +108,10 @@ export function AppProvider({ children }) {
         if (!active || !Array.isArray(items) || !items.length) return;
         setWatchlist(items.map((item) => item.tokenId));
       })
-      .catch(() => {
-        /* offline — keep the empty local watchlist */
+      .catch((error) => {
+        setWatchlistSyncError(
+          error.message || "The saved watchlist could not be loaded from the API.",
+        );
       });
     return () => {
       active = false;
@@ -112,9 +124,12 @@ export function AppProvider({ children }) {
       if (!tokenId) return;
       const exists = watchlist.includes(tokenId);
       setWatchlist(exists ? watchlist.filter((id) => id !== tokenId) : [...watchlist, tokenId]);
-      // Best-effort persistence; the UI stays responsive if the API is down.
-      if (exists) removeWatchlistItem(tokenId).catch(() => {});
-      else addWatchlistItem(token).catch(() => {});
+      const request = exists ? removeWatchlistItem(tokenId) : addWatchlistItem(token);
+      request
+        .then(() => setWatchlistSyncError(null))
+        .catch((error) => {
+          setWatchlistSyncError(error.message || "The watchlist could not be synced to the API.");
+        });
     },
     [watchlist],
   );
@@ -133,7 +148,7 @@ export function AppProvider({ children }) {
 
   const updateProfile = useCallback((patch) => {
     setProfile((prev) => ({ ...prev, ...patch }));
-    syncProfile(patch).catch(() => {});
+    return syncProfile(patch);
   }, []);
 
   const resetLocalData = useCallback(() => {
@@ -146,6 +161,7 @@ export function AppProvider({ children }) {
   const value = useMemo(
     () => ({
       watchlist,
+      watchlistSyncError,
       toggleWatch,
       isWatched,
       recent,
@@ -162,6 +178,7 @@ export function AppProvider({ children }) {
     }),
     [
       watchlist,
+      watchlistSyncError,
       toggleWatch,
       isWatched,
       recent,

@@ -17,6 +17,12 @@ const number = (value, fallback) => {
 const list = (value, fallback = []) =>
   (value ? value.split(",") : fallback).map((item) => item.trim()).filter(Boolean);
 
+export function resolveApiKeyRequirement(nodeEnv, setting) {
+  if (setting === "1") return true;
+  if (setting === "0") return false;
+  return nodeEnv === "production";
+}
+
 const apiKey = process.env.COINGECKO_API_KEY || "";
 // CoinGecko determines the correct host/header from the plan, not from a
 // documented key-prefix convention. Default to the free Demo plan and require
@@ -67,7 +73,10 @@ export const env = {
   },
   developerApiKey: process.env.MARKETPROOF_API_KEY || "",
   adminApiKey: process.env.MARKETPROOF_ADMIN_KEY || "",
-  requireApiKey: process.env.REQUIRE_API_KEY === "1",
+  requireApiKey: resolveApiKeyRequirement(
+    process.env.NODE_ENV || "development",
+    process.env.REQUIRE_API_KEY,
+  ),
   workspaceKey: process.env.MARKETPROOF_WORKSPACE || "default",
   llm: {
     // OpenAI-compatible Chat Completions API. The key never leaves the server;
@@ -84,6 +93,10 @@ export const env = {
     intervalMinutes: Math.min(Math.max(number(process.env.MONITORING_INTERVAL_MINUTES, 15), 1), 1440),
     initialDelaySeconds: Math.max(number(process.env.MONITORING_INITIAL_DELAY_SECONDS, 30), 0),
     maxTokens: Math.min(Math.max(number(process.env.MONITORING_MAX_TOKENS, 5), 1), 50),
+    maxWorkspacesPerTick: Math.min(
+      Math.max(number(process.env.MONITORING_MAX_WORKSPACES_PER_TICK, 10), 1),
+      100,
+    ),
   },
   cacheTtl: {
     tokenMarket: number(process.env.CACHE_TOKEN_MARKET_SECONDS, 300) * 1000,

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, FileSearch } from "lucide-react";
-import { Card, CardHeader, EmptyState, ScoreBar, ScoreBadge, TokenAvatar } from "../ui.jsx";
-import { toneText, verdictTone } from "../../lib/verdict.js";
+import { Card, CardHeader, EmptyState, StatusPill, TokenAvatar } from "../ui.jsx";
+import { tokenVerificationStatus } from "../../lib/verdict.js";
 import { timeAgo } from "../../lib/format.js";
 
 export default function ReportsPanel({ reports = [] }) {
@@ -44,14 +44,10 @@ export default function ReportsPanel({ reports = [] }) {
                     {report.name}{" "}
                     <span className="font-medium text-faint">{report.symbol}</span>
                   </span>
-                  <span className={`block truncate text-[11px] ${toneText[verdictTone(report.score)]}`}>
-                    {report.verdict}
+                  <span className="mt-1 block">
+                    <StatusPill status={tokenVerificationStatus(report) || "not_checked"} />
                   </span>
                 </span>
-                <span className="hidden w-24 sm:block">
-                  <ScoreBar score={report.score} />
-                </span>
-                <ScoreBadge score={report.score} />
                 <span className="hidden w-16 text-right text-[10px] text-faint md:block">
                   {timeAgo(report.updatedMinsAgo)}
                 </span>

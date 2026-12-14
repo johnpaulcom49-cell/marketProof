@@ -1,13 +1,10 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, Clock3 } from "lucide-react";
-import { Card, ScoreBar, ScoreRing, StatusIcon, TokenAvatar } from "./ui.jsx";
+import { Card, StatusIcon, StatusPill, TokenAvatar } from "./ui.jsx";
 import {
   checkClassification,
-  classificationTone,
   tokenVerificationLabel,
   tokenVerificationStatus,
-  verdictTone,
-  toneText,
 } from "../lib/verdict.js";
 import { compactUSD, priceUSD, shortAddress, timeAgo } from "../lib/format.js";
 
@@ -18,7 +15,6 @@ import { compactUSD, priceUSD, shortAddress, timeAgo } from "../lib/format.js";
  */
 export default function ReportSummary({ token, currency = "USD", compact = false }) {
   const verificationStatus = tokenVerificationStatus(token);
-  const tone = verificationStatus ? classificationTone(verificationStatus) : verdictTone(token.score);
   const statusOrder = {
     verified: 0,
     not_checked: 1,
@@ -33,6 +29,9 @@ export default function ReportSummary({ token, currency = "USD", compact = false
         (statusOrder[checkClassification(b)] ?? 0) - (statusOrder[checkClassification(a)] ?? 0),
     )
     .slice(0, compact ? 2 : 3);
+  const status =
+    verificationStatus ||
+    (worst[0] ? checkClassification(worst[0]) : token.checks?.length ? "verified" : "not_checked");
 
   return (
     <Card className="overflow-hidden">
@@ -58,14 +57,11 @@ export default function ReportSummary({ token, currency = "USD", compact = false
 
       <div className="grid sm:grid-cols-[auto_1fr] sm:gap-6">
         <div className="flex items-center gap-4 px-5 py-5 sm:flex-col sm:items-start sm:justify-center sm:gap-2 sm:border-r sm:border-line-soft">
-          <ScoreRing
-            score={token.score}
-            size={88}
-            strokeWidth={6}
-            label={verificationStatus ? "Finding balance" : undefined}
-          />
+          <div className="flex min-h-[88px] min-w-[120px] items-center justify-center rounded-md border border-line-soft bg-ink-900 px-3">
+            <StatusPill status={status} />
+          </div>
           <div className="sm:max-w-[130px]">
-            <p className={`text-xs font-semibold ${toneText[tone]}`}>
+            <p className="text-xs font-semibold text-paper">
               {verificationStatus ? tokenVerificationLabel(token) : token.verdict}
             </p>
             <p className="mt-1.5 flex items-center gap-1 text-[11px] text-faint">
@@ -75,7 +71,10 @@ export default function ReportSummary({ token, currency = "USD", compact = false
         </div>
         <div className="space-y-3 px-5 py-5">
           {token.categories.slice(0, compact ? 3 : 5).map((category) => (
-            <ScoreBar key={category.key} label={category.label} score={category.score} />
+            <div key={category.key} className="border-b border-line-soft pb-3 last:border-0 last:pb-0">
+              <p className="text-xs font-medium text-paper">{category.label}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted">{category.note}</p>
+            </div>
           ))}
         </div>
       </div>

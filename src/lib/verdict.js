@@ -1,22 +1,3 @@
-/** Shared tones for legacy score fields and verification classifications. */
-export function verdictTone(score) {
-  if (score >= 80) return "strong";
-  if (score >= 65) return "caution";
-  return "weak";
-}
-
-export const toneStyles = {
-  strong: "border-mint-400/30 bg-mint-400/10 text-mint-300",
-  caution: "border-amber-warn/30 bg-amber-warn/10 text-amber-warn",
-  weak: "border-red-fail/30 bg-red-fail/10 text-red-fail",
-};
-
-export const toneText = {
-  strong: "text-mint-300",
-  caution: "text-amber-warn",
-  weak: "text-red-fail",
-};
-
 export const CLASSIFICATION_LABELS = {
   verified: "Verified",
   attention_required: "Attention required",
@@ -27,12 +8,6 @@ export const CLASSIFICATION_LABELS = {
 
 export function classificationLabel(classification) {
   return CLASSIFICATION_LABELS[classification] || classification || "Unknown";
-}
-
-export function classificationTone(classification) {
-  if (classification === "verified") return "strong";
-  if (classification === "attention_required") return "weak";
-  return "caution";
 }
 
 export function tokenVerificationStatus(token) {

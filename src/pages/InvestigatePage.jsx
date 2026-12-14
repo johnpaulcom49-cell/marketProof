@@ -83,7 +83,7 @@ export default function InvestigatePage() {
       <PageHeader
         eyebrow="Investigation"
         title="Investigate a token"
-        description="Resolve a Solana token and check whether the market data around it is coherent, current and supported by independent sources."
+        description="Resolve a Solana token and check the freshness, consistency and completeness of the market data returned for it."
       />
 
       <Card className="p-5">

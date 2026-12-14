@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { env } from "../config/env.js";
+import { HttpError } from "../utils/httpError.js";
 import { logger, safeError } from "../utils/logger.js";
 
 /**
@@ -8,16 +9,16 @@ import { logger, safeError } from "../utils/logger.js";
  *
  * Supabase is used when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are configured.
  * The service-role key never leaves the server. When Supabase is not configured
- * (or a request fails) the same interface is backed by a bounded in-memory store
- * so the product remains usable and every response can say which mode it used.
+ * the same interface is backed by a bounded in-memory store. A configured but
+ * unavailable Supabase instance is an error, never a successful memory fallback.
  */
 const MEMORY_LIMIT = 500;
 
 const memory = {
   investigations: [],
   watchlist: [],
-  preferences: null,
-  profile: null,
+  preferences: [],
+  profiles: [],
   apiKeys: [],
   monitoringRuns: [],
   monitoringAlerts: [],
@@ -26,10 +27,27 @@ const memory = {
 let client = null;
 let clientError = null;
 
+function persistenceFailure(operation, error, partialWrite = false) {
+  logger.error(`Supabase ${operation} failed`, { error: safeError(error) });
+  return new HttpError(
+    503,
+    "persistence_unavailable",
+    "Supabase persistence is temporarily unavailable",
+    { operation, ...(partialWrite ? { partialWrite: true } : {}) },
+  );
+}
+
 function getClient() {
   if (!env.supabase.enabled) return null;
   if (client) return client;
-  if (clientError) return null;
+  if (clientError) {
+    throw new HttpError(
+      503,
+      "persistence_unavailable",
+      "Supabase persistence is temporarily unavailable",
+      { operation: "client initialization" },
+    );
+  }
   try {
     client = createClient(env.supabase.url, env.supabase.serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -38,20 +56,38 @@ function getClient() {
     return client;
   } catch (error) {
     clientError = error;
-    logger.error("Supabase client could not be initialised", { error: safeError(error) });
-    return null;
+    logger.error("Supabase client initialization failed", { error: safeError(error) });
+    throw new HttpError(
+      503,
+      "persistence_unavailable",
+      "Supabase persistence is temporarily unavailable",
+      { operation: "client initialization" },
+    );
   }
 }
 
 export function persistenceStatus() {
-  return {
-    mode: env.supabase.enabled && getClient() ? "supabase" : "memory",
-    configured: env.supabase.enabled,
-    detail:
-      env.supabase.enabled && getClient()
-        ? "Profiles, investigations, findings, watchlists and monitoring preferences are stored in Supabase"
-        : "Persistence is in-process memory; set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable Supabase",
-  };
+  if (!env.supabase.enabled) {
+    return {
+      mode: "memory",
+      configured: false,
+      detail: "Persistence is in-process memory; set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable Supabase",
+    };
+  }
+  try {
+    getClient();
+    return {
+      mode: "supabase",
+      configured: true,
+      detail: "Profiles, investigations, findings, watchlists and monitoring preferences are stored in Supabase",
+    };
+  } catch {
+    return {
+      mode: "unavailable",
+      configured: true,
+      detail: "Supabase is configured but unavailable; persistence requests will fail until it recovers",
+    };
+  }
 }
 
 const normalizePreferences = (row = {}) => ({
@@ -175,16 +211,14 @@ export async function getProfile(workspaceKey = env.workspaceKey) {
       if (error) throw error;
       return normalizeProfileRow(data);
     } catch (error) {
-      logger.warn("Supabase profile read failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("profile read", error);
     }
   }
-  return memory.profile;
+  return memory.profiles.find((profile) => profile.workspaceKey === workspaceKey) || null;
 }
 
 export async function upsertProfile(patch = {}, workspaceKey = env.workspaceKey) {
-  const existing = await getProfile(workspaceKey).catch(() => null);
+  const existing = await getProfile(workspaceKey);
   const payload = {
     workspace_key: workspaceKey,
     display_name: patch.displayName ?? patch.name ?? existing?.displayName ?? null,
@@ -204,21 +238,22 @@ export async function upsertProfile(patch = {}, workspaceKey = env.workspaceKey)
       if (error) throw error;
       return normalizeProfileRow(data);
     } catch (error) {
-      logger.warn("Supabase profile write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("profile write", error);
     }
   }
 
-  memory.profile = {
-    id: memory.profile?.id || randomUUID(),
+  const record = {
+    id: memory.profiles.find((profile) => profile.workspaceKey === workspaceKey)?.id || randomUUID(),
     workspaceKey,
     displayName: payload.display_name,
     email: payload.email,
     role: payload.role,
     updatedAt: payload.updated_at,
   };
-  return memory.profile;
+  const index = memory.profiles.findIndex((profile) => profile.workspaceKey === workspaceKey);
+  if (index < 0) memory.profiles.push(record);
+  else memory.profiles[index] = record;
+  return record;
 }
 
 /* ------------------------------------------------------------------ */
@@ -280,14 +315,13 @@ export async function saveInvestigation(report, { query, workspaceKey = env.work
           .from("verification_findings")
           .insert(findings);
         if (findingError) {
-          logger.warn("Supabase findings insert failed", { error: safeError(findingError) });
+          throw persistenceFailure("verification findings write", findingError, true);
         }
       }
       return normalizeInvestigationRow(data);
     } catch (error) {
-      logger.warn("Supabase investigation write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      if (error instanceof HttpError && error.code === "persistence_unavailable") throw error;
+      throw persistenceFailure("investigation write", error);
     }
   }
 
@@ -314,9 +348,7 @@ export async function listInvestigations({
       if (error) throw error;
       return (data || []).map(normalizeInvestigationRow);
     } catch (error) {
-      logger.warn("Supabase investigation list failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("investigation list", error);
     }
   }
   return memory.investigations
@@ -355,9 +387,7 @@ export async function latestInvestigation(tokenId, workspaceKey = env.workspaceK
       if (error) throw error;
       return normalizeInvestigationRow(data);
     } catch (error) {
-      logger.warn("Supabase latest investigation read failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("latest investigation read", error);
     }
   }
   return (
@@ -383,12 +413,38 @@ export async function listWatchlist(workspaceKey = env.workspaceKey) {
       if (error) throw error;
       return (data || []).map(normalizeWatchRow);
     } catch (error) {
-      logger.warn("Supabase watchlist read failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("watchlist read", error);
     }
   }
   return memory.watchlist.filter((row) => row.workspaceKey === workspaceKey);
+}
+
+export async function listWorkspaceKeys(limit = 1000) {
+  const parsedLimit = Number(limit);
+  const bounded = Number.isFinite(parsedLimit)
+    ? Math.min(Math.max(Math.trunc(parsedLimit), 1), 1000)
+    : 1000;
+  const supabase = getClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from("token_watchlists")
+        .select("workspace_key")
+        .order("workspace_key", { ascending: true })
+        .limit(bounded);
+      if (error) throw error;
+      return [...new Set((data || []).map((row) => row.workspace_key).filter(Boolean))];
+    } catch (error) {
+      throw persistenceFailure("monitoring workspace list", error);
+    }
+  }
+  return [
+    ...new Set(
+      memory.watchlist
+        .map((row) => row.workspaceKey)
+        .filter(Boolean),
+    ),
+  ].slice(0, bounded);
 }
 
 export async function upsertWatchlistItem(token, workspaceKey = env.workspaceKey) {
@@ -411,9 +467,7 @@ export async function upsertWatchlistItem(token, workspaceKey = env.workspaceKey
       if (error) throw error;
       return normalizeWatchRow(data);
     } catch (error) {
-      logger.warn("Supabase watchlist write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("watchlist write", error);
     }
   }
 
@@ -446,9 +500,7 @@ export async function removeWatchlistItem(tokenId, workspaceKey = env.workspaceK
       if (error) throw error;
       return { removed: true };
     } catch (error) {
-      logger.warn("Supabase watchlist delete failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("watchlist delete", error);
     }
   }
   memory.watchlist = memory.watchlist.filter(
@@ -473,16 +525,15 @@ export async function getPreferences(workspaceKey = env.workspaceKey) {
       if (error) throw error;
       if (data) return normalizePreferences(data);
     } catch (error) {
-      logger.warn("Supabase preferences read failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring preferences read", error);
     }
   }
-  return normalizePreferences(memory.preferences || {});
+  const preferences = memory.preferences.find((item) => item.workspace_key === workspaceKey);
+  return normalizePreferences(preferences || {});
 }
 
 export async function savePreferences(patch = {}, workspaceKey = env.workspaceKey) {
-  const existing = await getPreferences(workspaceKey).catch(() => null);
+  const existing = await getPreferences(workspaceKey);
   const payload = {
     workspace_key: workspaceKey,
     stale_price_alert_mins: patch.stalePriceAlertMins ?? existing?.stalePriceAlertMins ?? 15,
@@ -509,17 +560,18 @@ export async function savePreferences(patch = {}, workspaceKey = env.workspaceKe
       if (error) throw error;
       return normalizePreferences(data);
     } catch (error) {
-      logger.warn("Supabase preferences write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring preferences write", error);
     }
   }
 
-  memory.preferences = {
+  const memoryRecord = {
     ...payload,
     updated_at: payload.updated_at,
   };
-  return normalizePreferences(memory.preferences);
+  const index = memory.preferences.findIndex((item) => item.workspace_key === workspaceKey);
+  if (index < 0) memory.preferences.push(memoryRecord);
+  else memory.preferences[index] = memoryRecord;
+  return normalizePreferences(memoryRecord);
 }
 
 /* ------------------------------------------------------------------ */
@@ -532,6 +584,7 @@ const normalizeKeyRow = (row) =>
   row
     ? {
         id: row.id,
+        workspaceKey: row.workspace_key ?? row.workspaceKey ?? null,
         label: row.label,
         prefix: row.key_prefix ?? row.prefix ?? null,
         scopes: row.scopes || [],
@@ -582,9 +635,7 @@ export async function createApiKey(
       if (error) throw error;
       return { key: raw, record: normalizeKeyRow(data) };
     } catch (error) {
-      logger.warn("Supabase API key write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("developer API key write", error);
     }
   }
 
@@ -615,9 +666,7 @@ export async function listApiKeys(workspaceKey = env.workspaceKey) {
       if (error) throw error;
       return (data || []).map(normalizeKeyRow);
     } catch (error) {
-      logger.warn("Supabase API key list failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("developer API key list", error);
     }
   }
   return memory.apiKeys
@@ -638,9 +687,7 @@ export async function revokeApiKey(id, workspaceKey = env.workspaceKey) {
       if (error) throw error;
       return { revoked: true, id };
     } catch (error) {
-      logger.warn("Supabase API key revoke failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("developer API key revocation", error);
     }
   }
   const record = memory.apiKeys.find(
@@ -653,7 +700,13 @@ export async function revokeApiKey(id, workspaceKey = env.workspaceKey) {
 export async function verifyApiKey(raw, workspaceKey = env.workspaceKey) {
   if (!raw) return null;
   if (env.developerApiKey && safeEqual(raw, env.developerApiKey)) {
-    return { id: "env", label: "Environment key", scopes: ["*"], source: "env" };
+    return {
+      id: "env",
+      workspaceKey,
+      label: "Environment key",
+      scopes: ["*"],
+      source: "env",
+    };
   }
   const keyHash = hashKey(raw);
   const supabase = getClient();
@@ -669,7 +722,7 @@ export async function verifyApiKey(raw, workspaceKey = env.workspaceKey) {
       if (error) throw error;
       if (data) return { ...normalizeKeyRow(data), source: "database" };
     } catch (error) {
-      logger.warn("Supabase API key verification failed", { error: safeError(error) });
+      throw persistenceFailure("developer API key verification", error);
     }
   }
   const record = memory.apiKeys.find(
@@ -677,6 +730,32 @@ export async function verifyApiKey(raw, workspaceKey = env.workspaceKey) {
       row.workspaceKey === workspaceKey && row.keyHash === keyHash && !row.revokedAt,
   );
   return record ? { ...normalizeKeyRow(record), source: "memory" } : null;
+}
+
+export async function verifySupabaseUser(accessToken) {
+  if (!accessToken || !env.supabase.enabled) return null;
+  const supabase = getClient();
+  try {
+    const { data, error } = await supabase.auth.getUser(accessToken);
+    if (error) {
+      if ([400, 401, 403].includes(error.status)) return null;
+      logger.error("Supabase user verification failed", { error: safeError(error) });
+      throw new HttpError(
+        503,
+        "authentication_unavailable",
+        "Authentication provider is temporarily unavailable",
+      );
+    }
+    return data.user || null;
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    logger.error("Supabase user verification failed", { error: safeError(error) });
+    throw new HttpError(
+      503,
+      "authentication_unavailable",
+      "Authentication provider is temporarily unavailable",
+    );
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -725,9 +804,7 @@ export async function saveMonitoringRun(run = {}, workspaceKey = env.workspaceKe
       if (error) throw error;
       return normalizeMonitoringRunRow(data);
     } catch (error) {
-      logger.warn("Supabase monitoring run write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring run write", error);
     }
   }
   memory.monitoringRuns.unshift(record);
@@ -749,9 +826,7 @@ export async function listMonitoringRuns({ limit = 10, workspaceKey = env.worksp
       if (error) throw error;
       return (data || []).map(normalizeMonitoringRunRow);
     } catch (error) {
-      logger.warn("Supabase monitoring run list failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring run list", error);
     }
   }
   return memory.monitoringRuns
@@ -809,9 +884,7 @@ export async function saveMonitoringAlert(alert = {}, workspaceKey = env.workspa
       if (error) throw error;
       return normalizeMonitoringAlertRow(data);
     } catch (error) {
-      logger.warn("Supabase monitoring alert write failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring alert write", error);
     }
   }
   memory.monitoringAlerts.unshift(record);
@@ -839,9 +912,7 @@ export async function listMonitoringAlerts({
       if (error) throw error;
       return (data || []).map(normalizeMonitoringAlertRow);
     } catch (error) {
-      logger.warn("Supabase monitoring alert list failed; using memory fallback", {
-        error: safeError(error),
-      });
+      throw persistenceFailure("monitoring alert list", error);
     }
   }
   return memory.monitoringAlerts
@@ -856,8 +927,8 @@ export async function listMonitoringAlerts({
 export function resetMemoryStore() {
   memory.investigations = [];
   memory.watchlist = [];
-  memory.preferences = null;
-  memory.profile = null;
+  memory.preferences = [];
+  memory.profiles = [];
   memory.apiKeys = [];
   memory.monitoringRuns = [];
   memory.monitoringAlerts = [];

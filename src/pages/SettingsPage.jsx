@@ -6,7 +6,6 @@ import {
   Check,
   Database,
   Download,
-  Mail,
   RefreshCw,
   Server,
   ShieldCheck,
@@ -27,6 +26,7 @@ import {
 } from "../context/AppContext.jsx";
 import {
   getMeta,
+  getProfile,
   integrationSources,
   updateMonitoringPreferences,
 } from "../services/api.js";
@@ -90,7 +90,7 @@ function ProfileCard({ draft, setDraft }) {
         </div>
         <div className="sm:col-span-2">
           <label htmlFor="settings-email" className="mb-1.5 block text-xs font-medium text-paper">
-            Email for alerts
+            Email (profile)
           </label>
           <input
             id="settings-email"
@@ -106,8 +106,8 @@ function ProfileCard({ draft, setDraft }) {
             placeholder="you@example.com"
           />
           <p className="mt-1.5 text-[10px] leading-relaxed text-faint">
-            Saved to this browser and to the workspace profile when the API is reachable. No email
-            is sent until delivery is configured.
+            Saved to this browser and to the workspace profile when the API is reachable. Alerts are
+            shown in the workspace; no email is sent.
           </p>
         </div>
       </div>
@@ -334,36 +334,10 @@ function NotificationsCard({ draft, setDraft }) {
           />
         </div>
         <div className="p-5">
-          <Toggle
-            label="Market-data alerts"
-            description="Email me when a watched token breaches a freshness or spread threshold."
-            checked={draft.settings.emailAlerts}
-            onChange={(checked) =>
-              setDraft((current) => ({
-                ...current,
-                settings: { ...current.settings, emailAlerts: checked },
-              }))
-            }
-          />
-        </div>
-        <div className="p-5">
-          <Toggle
-            label="Weekly summary"
-            description="A weekly digest of watchlist quality changes and open evidence issues."
-            checked={draft.settings.weeklyDigest}
-            onChange={(checked) =>
-              setDraft((current) => ({
-                ...current,
-                settings: { ...current.settings, weeklyDigest: checked },
-              }))
-            }
-          />
-        </div>
-        <div className="flex items-start gap-2.5 px-5 py-3">
-          <Mail className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-warn" aria-hidden />
-          <p className="text-[10px] leading-relaxed text-faint">
-            Email delivery is not connected yet. Preferences are stored so the notification
-            workflow can be wired without changing this page.
+          <p className="text-sm font-medium text-paper">In-app market-data alerts</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-muted">
+            Finding and monitoring alerts appear in the dashboard and watchlist. Email delivery is
+            not available.
           </p>
         </div>
       </div>
@@ -376,6 +350,7 @@ export default function SettingsPage() {
   const {
     settings,
     profile,
+    setProfile,
     setSettings,
     updateProfile,
     resetLocalData,
@@ -389,20 +364,41 @@ export default function SettingsPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [sources, setSources] = useState([]);
   const [persistence, setPersistence] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [saveError, setSaveError] = useState(null);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
-    getMeta()
-      .then((meta) => {
-        if (!active) return;
-        setSources(integrationSources(meta));
-        setPersistence(meta?.persistence || null);
-      })
-      .catch(() => {});
+    Promise.allSettled([getMeta(), getProfile()]).then(([metaResult, profileResult]) => {
+      if (!active) return;
+      if (metaResult.status === "fulfilled") {
+        setSources(integrationSources(metaResult.value));
+        setPersistence(metaResult.value?.persistence || null);
+      }
+      if (profileResult.status === "fulfilled" && profileResult.value) {
+        const savedProfile = {
+          name: profileResult.value.displayName || "",
+          email: profileResult.value.email || "",
+          role: profileResult.value.role || "",
+        };
+        if (
+          (savedProfile.name || savedProfile.email || savedProfile.role) &&
+          !profile.name &&
+          !profile.email &&
+          !profile.role
+        ) {
+          setProfile(savedProfile);
+          setDraft((current) => ({ ...current, profile: savedProfile }));
+        }
+      }
+      const failure = [metaResult, profileResult].find((result) => result.status === "rejected");
+      setLoadError(failure?.reason?.message || null);
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [profile, setProfile]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -410,11 +406,15 @@ export default function SettingsPage() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  const save = (event) => {
+  const save = async (event) => {
     event.preventDefault();
     setSettings(draft.settings);
-    updateProfile(draft.profile);
-    updateMonitoringPreferences({
+    setSaving(true);
+    setSaveError(null);
+    setNotice(null);
+    const results = await Promise.allSettled([
+      updateProfile(draft.profile),
+      updateMonitoringPreferences({
       stalePriceAlertMins: Number(draft.settings.stalePriceAlertMins),
       spreadAlertPct: Number(draft.settings.spreadAlertPct),
       monitoringEnabled: draft.settings.monitoringEnabled ?? true,
@@ -422,10 +422,15 @@ export default function SettingsPage() {
       priceChangeAlertPct: Number(draft.settings.priceChangeAlertPct ?? 5),
       liquidityDecreaseAlertPct: Number(draft.settings.liquidityDecreaseAlertPct ?? 20),
       volumeChangeAlertPct: Number(draft.settings.volumeChangeAlertPct ?? 100),
-      emailAlerts: Boolean(draft.settings.emailAlerts),
-      weeklyDigest: Boolean(draft.settings.weeklyDigest),
-    }).catch(() => {});
-    setNotice("Settings saved.");
+      }),
+    ]);
+    setSaving(false);
+    const failure = results.find((result) => result.status === "rejected");
+    if (failure) {
+      setSaveError(`Saved in this browser, but server sync failed: ${failure.reason?.message || "API unavailable."}`);
+      return;
+    }
+    setNotice("Settings saved and synced.");
   };
 
   const reset = () => {
@@ -461,6 +466,12 @@ export default function SettingsPage() {
         title="Settings"
         description="Manage your profile, display preferences, alert thresholds and integration status."
       />
+
+      {loadError && (
+        <p className="rounded-md border border-amber-warn/25 bg-amber-warn/[0.06] px-4 py-3 text-xs text-amber-warn" role="status">
+          Some workspace settings could not be loaded from the API: {loadError}
+        </p>
+      )}
 
       <form onSubmit={save} className="space-y-5">
         <div className="grid items-start gap-5 xl:grid-cols-[1fr_330px]">
@@ -510,11 +521,21 @@ export default function SettingsPage() {
                 </div>
                 <div className="flex items-center justify-between gap-3 px-5 py-3">
                   <dt className="text-muted">Persistence</dt>
-                  <dd className={persistence?.mode === "supabase" ? "text-mint-300" : "text-faint"}>
+                  <dd
+                    className={
+                      persistence?.mode === "supabase"
+                        ? "text-mint-300"
+                        : persistence?.mode === "unavailable"
+                          ? "text-red-fail"
+                          : "text-faint"
+                    }
+                  >
                     {persistence
                       ? persistence.mode === "supabase"
                         ? "Supabase"
-                        : "Memory fallback"
+                        : persistence.mode === "unavailable"
+                          ? "Unavailable"
+                          : "Memory fallback"
                       : "Checking…"}
                   </dd>
                 </div>
@@ -546,10 +567,18 @@ export default function SettingsPage() {
                       className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] font-semibold tracking-wide uppercase ${
                         source.state === "live"
                           ? "border-mint-400/25 bg-mint-400/10 text-mint-300"
-                          : "border-line bg-ink-800 text-muted"
+                          : source.state === "unavailable"
+                            ? "border-red-fail/30 bg-red-fail/[0.08] text-red-fail"
+                            : "border-line bg-ink-800 text-muted"
                       }`}
                     >
-                      {source.state === "live" ? "Live" : "Configured"}
+                      {source.state === "live"
+                        ? "Live"
+                        : source.state === "unavailable"
+                          ? "Unavailable"
+                          : source.state === "memory"
+                            ? "Memory"
+                            : "Configured"}
                     </span>
                   </li>
                 ))}
@@ -614,10 +643,14 @@ export default function SettingsPage() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line-soft bg-ink-850 px-4 py-3">
           <p className="text-[11px] leading-relaxed text-faint">
-            <span className="text-muted">Changes are saved locally and synced to the workspace.</span>{" "}
-            Email delivery is not active yet.
+            <span className="text-muted">Changes are saved locally and synced to the workspace.</span>
           </p>
           <div className="flex items-center gap-3">
+            {saveError && (
+              <span className="text-[11px] leading-relaxed text-red-fail" role="alert">
+                {saveError}
+              </span>
+            )}
             {notice && (
               <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-mint-300" role="status">
                 <Check className="h-3.5 w-3.5" aria-hidden /> {notice}
@@ -625,9 +658,10 @@ export default function SettingsPage() {
             )}
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-md bg-mint-400 px-4 py-2 text-sm font-semibold text-ink-950 transition hover:bg-mint-300"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-md bg-mint-400 px-4 py-2 text-sm font-semibold text-ink-950 transition hover:bg-mint-300 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Server className="h-4 w-4" aria-hidden /> Save changes
+              <Server className="h-4 w-4" aria-hidden /> {saving ? "Saving…" : "Save changes"}
             </button>
           </div>
         </div>

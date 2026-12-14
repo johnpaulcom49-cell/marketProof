@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Card, CopyButton, TokenAvatar } from "../ui.jsx";
 import ReportSummary from "../ReportSummary.jsx";
 import SourceComparison from "../report/SourceComparison.jsx";
@@ -13,6 +13,19 @@ export default function InvestigationResult({ token, query }) {
 
   return (
     <div className="space-y-5">
+      {token.storage?.error && (
+        <div
+          className="flex items-start gap-2.5 rounded-md border border-amber-warn/30 bg-amber-warn/[0.06] px-4 py-3 text-xs text-amber-warn"
+          role="status"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <p>
+            This investigation completed, but the report could not be saved to the workspace.
+            It will not appear in persisted history until storage is available and the investigation
+            is run again.
+          </p>
+        </div>
+      )}
       <Card className="rise overflow-hidden border-mint-400/20">
         <div className="flex flex-wrap items-start justify-between gap-4 p-5">
           <div className="flex items-start gap-3">

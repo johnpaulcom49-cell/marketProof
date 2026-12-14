@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { env } from "../config/env.js";
 import { askReportAgent, buildEvidencePacket, buildFallbackAnswer, parseModelAnswer } from "./agent.service.js";
 
 function makeReport() {
@@ -150,6 +151,29 @@ describe("evidence agent fallback", () => {
     const answer = await askReportAgent(makeReport(), { question: "Explain this report simply" });
     assert.equal(answer.mode, "deterministic-evidence-summary");
     assert.equal(answer.fallbackReason, "llm_not_configured");
+  });
+
+  test("LLM transport failures return an evidence-grounded fallback", async () => {
+    const originalFetch = globalThis.fetch;
+    const originalLlm = { ...env.llm };
+    globalThis.fetch = async () => {
+      throw new Error("simulated provider outage");
+    };
+    Object.assign(env.llm, {
+      enabled: true,
+      apiKey: "test-placeholder",
+      baseUrl: "https://llm.invalid/v1",
+    });
+
+    try {
+      const answer = await askReportAgent(makeReport(), { question: "Explain the price finding" });
+      assert.equal(answer.mode, "deterministic-evidence-summary");
+      assert.equal(answer.fallbackReason, "llm_unavailable");
+      assert.ok(answer.citedFindingIds.includes("price.cross_pool_dispersion"));
+    } finally {
+      globalThis.fetch = originalFetch;
+      Object.assign(env.llm, originalLlm);
+    }
   });
 });
 

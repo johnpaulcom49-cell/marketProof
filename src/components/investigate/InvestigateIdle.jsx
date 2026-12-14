@@ -15,9 +15,9 @@ import { getCatalog } from "../../services/api.js";
 const CHECKS = [
   { icon: Fingerprint, title: "Identity", body: "Does the mint match the token users think they are viewing?" },
   { icon: TimerReset, title: "Freshness", body: "How old is the displayed price relative to active markets?" },
-  { icon: Droplets, title: "Liquidity", body: "Is there enough depth to support the quoted price?" },
+  { icon: Droplets, title: "Liquidity", body: "How are returned pool reserves distributed? No execution-slippage estimate is made without quote/depth data." },
   { icon: Activity, title: "Activity", body: "Is volume broad-based or concentrated in a short burst?" },
-  { icon: Waypoints, title: "Consistency", body: "Do independent sources agree on the same market?" },
+  { icon: Waypoints, title: "Consistency", body: "How much do returned pool prices vary within one provider snapshot? This is not independent verification of that provider." },
 ];
 
 export default function InvestigateIdle({ recentEntries = [] }) {

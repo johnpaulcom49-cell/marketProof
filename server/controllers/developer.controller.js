@@ -1,6 +1,6 @@
 import { asyncHandler } from "../utils/httpError.js";
 import { sendData } from "../utils/response.js";
-import { env, integrationStatus } from "../config/env.js";
+import { env } from "../config/env.js";
 import { cacheSize } from "../services/cache.js";
 import {
   createApiKey,
@@ -8,9 +8,11 @@ import {
   revokeApiKey,
   persistenceStatus,
 } from "../services/supabase.service.js";
+import { integrationStatusWithPersistence } from "../services/integrationStatus.service.js";
 
 export const overview = asyncHandler(async (req, res) => {
   const baseUrl = `${req.protocol}://${req.get("host")}/api`;
+  const persistence = persistenceStatus();
   return sendData(res, req, {
     name: "MarketProof API",
     version: "v1",
@@ -18,7 +20,7 @@ export const overview = asyncHandler(async (req, res) => {
     mode: "live",
     apiKeyRequired: env.requireApiKey,
     authentication: env.requireApiKey
-      ? "Send Authorization: Bearer <key> on every request."
+      ? "Browser users authenticate with a Supabase session. External clients send Authorization: Bearer <scoped API key>."
       : "Public read endpoints are open and rate limited. Developer key management requires an admin key.",
     endpoints: [
       { method: "GET", path: "/v1/tokens/search?q=", description: "Search registry and onchain pools" },
@@ -40,8 +42,9 @@ export const overview = asyncHandler(async (req, res) => {
       { method: "POST", path: "/v1/agent/ask", description: "Run an investigation for a token and ask about its findings" },
     ],
     rateLimits: env.rateLimit,
-    integrations: integrationStatus(),
-    persistence: persistenceStatus(),
+    authenticationRequired: env.requireApiKey,
+    integrations: integrationStatusWithPersistence(persistence),
+    persistence,
   });
 });
 
@@ -69,10 +72,12 @@ export const revokeKey = asyncHandler(async (req, res) => {
 });
 
 export const usage = asyncHandler(async (req, res) => {
+  const persistence = persistenceStatus();
   return sendData(res, req, {
     cacheEntries: cacheSize(),
     rateLimits: env.rateLimit,
-    integrations: integrationStatus(),
-    persistence: persistenceStatus(),
+    authenticationRequired: env.requireApiKey,
+    integrations: integrationStatusWithPersistence(persistence),
+    persistence,
   });
 });

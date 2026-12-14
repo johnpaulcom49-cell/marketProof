@@ -6,6 +6,7 @@ import {
   listMonitoringAlerts,
   listMonitoringRuns,
   listWatchlist,
+  listWorkspaceKeys,
   latestInvestigation,
   persistenceStatus,
   saveMonitoringAlert,
@@ -390,28 +391,32 @@ export async function getAllMonitoringAlerts(ids = [], { workspaceKey = env.work
 
 const schedulerState = {
   running: false,
+  runningWorkspaceKey: null,
   startedAt: null,
-  lastRun: null,
-  lastScheduledAt: null,
+  lastRunByWorkspace: new Map(),
+  lastScheduledAtByWorkspace: new Map(),
+  workspaceCursor: 0,
   initialTimer: null,
   intervalTimer: null,
 };
 
 export async function getMonitoringStatus({ workspaceKey = env.workspaceKey } = {}) {
-  const preferences = await getPreferences(workspaceKey).catch(() => null);
+  const preferences = await getPreferences(workspaceKey);
   const intervalMinutes =
     preferences?.pollingIntervalMinutes ?? env.monitoring.intervalMinutes;
-  const lastRunAt = schedulerState.lastRun?.finishedAt || schedulerState.lastRun?.startedAt || null;
+  const lastRun = schedulerState.lastRunByWorkspace.get(workspaceKey) || null;
+  const lastRunAt = lastRun?.finishedAt || lastRun?.startedAt || null;
   return {
     enabled: env.monitoring.enabled && preferences?.monitoringEnabled !== false,
     schedulerEnabled: env.monitoring.enabled,
     preferencesEnabled: preferences?.monitoringEnabled !== false,
-    running: schedulerState.running,
+    running: schedulerState.running && schedulerState.runningWorkspaceKey === workspaceKey,
     intervalMinutes,
     initialDelaySeconds: env.monitoring.initialDelaySeconds,
     maxTokensPerRun: env.monitoring.maxTokens,
+    maxWorkspacesPerTick: env.monitoring.maxWorkspacesPerTick,
     startedAt: schedulerState.startedAt,
-    lastRun: schedulerState.lastRun,
+    lastRun,
     lastRunAt,
     nextRunAt:
       lastRunAt && Number.isFinite(new Date(lastRunAt).getTime())
@@ -438,14 +443,16 @@ export async function runMonitoringCycle({
   }
 
   schedulerState.running = true;
+  schedulerState.runningWorkspaceKey = workspaceKey;
   const startedAt = new Date().toISOString();
-  const preferences = await getPreferences(workspaceKey).catch(() => null);
   const reports = [];
   const fullReports = [];
   const failures = [];
   const changeAlerts = [];
+  let preferences;
 
   try {
+    preferences = await getPreferences(workspaceKey);
     let targets = [];
     if (Array.isArray(tokenIds) && tokenIds.length) {
       targets = [...new Set(tokenIds.map((id) => String(id).trim()).filter(Boolean))];
@@ -462,7 +469,7 @@ export async function runMonitoringCycle({
 
     for (const target of targets) {
       const canonicalId = resolveQuery(target)?.id || target;
-      const previousRow = await latestInvestigation(canonicalId, workspaceKey).catch(() => null);
+      const previousRow = await latestInvestigation(canonicalId, workspaceKey);
       const previousSnapshot = previousRow?.snapshot || null;
       try {
         const { report } = await investigateFn(target, { workspaceKey });
@@ -471,13 +478,8 @@ export async function runMonitoringCycle({
         if (previousSnapshot && previousSnapshot.generatedAt !== report.generatedAt) {
           const diffs = diffInvestigations(previousSnapshot, report, { preferences });
           for (const diff of diffs) {
-            try {
-              const saved = await saveMonitoringAlert(diff, workspaceKey);
-              changeAlerts.push(saved || diff);
-            } catch (error) {
-              logger.warn("monitoring alert persistence failed", { error: safeError(error) });
-              changeAlerts.push(diff);
-            }
+            const saved = await saveMonitoringAlert(diff, workspaceKey);
+            changeAlerts.push(saved);
           }
         }
       } catch (error) {
@@ -509,9 +511,9 @@ export async function runMonitoringCycle({
         details: { failures, changeAlertCount: changeAlerts.length, findingAlertCount: findingAlerts.length },
       },
       workspaceKey,
-    ).catch(() => null);
+    );
 
-    schedulerState.lastRun = {
+    const lastRun = {
       id: runRecord?.id || null,
       trigger,
       status: runRecord?.status || "completed",
@@ -522,7 +524,10 @@ export async function runMonitoringCycle({
       alertCount: alerts.length,
       tokenIds: targets,
     };
-    schedulerState.lastScheduledAt = trigger === "schedule" ? Date.now() : schedulerState.lastScheduledAt;
+    schedulerState.lastRunByWorkspace.set(workspaceKey, lastRun);
+    if (trigger === "schedule") {
+      schedulerState.lastScheduledAtByWorkspace.set(workspaceKey, Date.now());
+    }
 
     return {
       skipped: false,
@@ -537,25 +542,54 @@ export async function runMonitoringCycle({
       changeAlerts,
       findingAlerts,
       preferences,
-      run: schedulerState.lastRun,
+      run: lastRun,
     };
   } finally {
     schedulerState.running = false;
+    schedulerState.runningWorkspaceKey = null;
   }
 }
 
 async function schedulerTick() {
   if (schedulerState.running) return;
   try {
-    const preferences = await getPreferences().catch(() => null);
-    if (!env.monitoring.enabled || preferences?.monitoringEnabled === false) return;
-    const intervalMinutes = preferences?.pollingIntervalMinutes ?? env.monitoring.intervalMinutes;
-    const lastScheduledAt = schedulerState.lastScheduledAt || schedulerState.lastRun?.startedAt;
-    if (lastScheduledAt) {
-      const elapsed = Date.now() - new Date(lastScheduledAt).getTime();
-      if (Number.isFinite(elapsed) && elapsed < intervalMinutes * 60_000) return;
+    if (!env.monitoring.enabled) return;
+    const workspaces = await listWorkspaceKeys();
+    if (!workspaces.length) return;
+
+    const batchSize = Math.min(env.monitoring.maxWorkspacesPerTick, workspaces.length);
+    const start = schedulerState.workspaceCursor % workspaces.length;
+    const selected = Array.from(
+      { length: batchSize },
+      (_, index) => workspaces[(start + index) % workspaces.length],
+    );
+    schedulerState.workspaceCursor = (start + batchSize) % workspaces.length;
+
+    for (const workspaceKey of selected) {
+      const preferences = await getPreferences(workspaceKey);
+      if (preferences?.monitoringEnabled === false) continue;
+      const intervalMinutes =
+        preferences?.pollingIntervalMinutes ?? env.monitoring.intervalMinutes;
+      const previousRun = schedulerState.lastRunByWorkspace.get(workspaceKey);
+      const lastScheduledAt =
+        schedulerState.lastScheduledAtByWorkspace.get(workspaceKey) ||
+        (previousRun?.startedAt ? new Date(previousRun.startedAt).getTime() : null);
+      if (
+        lastScheduledAt &&
+        Number.isFinite(lastScheduledAt) &&
+        Date.now() - lastScheduledAt < intervalMinutes * 60_000
+      ) {
+        continue;
+      }
+      try {
+        await runMonitoringCycle({ trigger: "schedule", workspaceKey });
+      } catch (error) {
+        logger.warn("monitoring workspace cycle failed", {
+          workspaceKey,
+          error: safeError(error),
+        });
+      }
     }
-    await runMonitoringCycle({ trigger: "schedule" });
   } catch (error) {
     logger.warn("monitoring scheduler tick failed", { error: safeError(error) });
   }

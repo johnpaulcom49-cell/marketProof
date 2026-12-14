@@ -6,52 +6,56 @@ const STEPS = [
     number: "01",
     icon: ScanSearch,
     title: "Resolve the token",
-    body: "Match the supplied ticker or mint against canonical token identities on Solana. Detect impostor mints and unresolved metadata before going further.",
+    body: "Resolve a supplied ticker or mint against the canonical registry, then check the account and token program directly with Solana RPC.",
   },
   {
     number: "02",
     icon: Layers,
     title: "Collect market data",
-    body: "Pull price, volume, liquidity and update times from market aggregators, DEX pools and Solana RPC through a single normalised data layer.",
+    body: "Collect market price, pool, volume and timestamp observations from the configured onchain market provider, alongside mint facts from Solana RPC.",
   },
   {
     number: "03",
     icon: Waypoints,
-    title: "Cross-check the evidence",
-    body: "Compare source freshness, spread, pool depth and volume concentration. Each signal is scored and every disagreement is recorded.",
+    title: "Evaluate the evidence",
+    body: "Evaluate returned timestamps, pool-price dispersion, reserve distribution and activity against documented workspace bands. Pool dispersion does not independently verify the provider.",
   },
   {
     number: "04",
     icon: FileText,
     title: "Issue the report",
-    body: "Get a plain-language verdict with per-check evidence, a confidence level and the limitations of what could be verified.",
+    body: "Get classified findings with evidence, collection times, data gaps and limitations. Missing data is not treated as a token failure.",
   },
 ];
 
-const TONES = [
+const CLASSIFICATIONS = [
   {
-    range: "80–100",
-    label: "Strong",
+    label: "Verified",
     tone: "text-mint-300",
     border: "border-mint-400/25",
     bg: "bg-mint-400/[0.06]",
-    body: "Identity is confirmed, prices are fresh and sources broadly agree. The data is usable with normal caution.",
+    body: "The collected evidence met the documented band for this check. This describes the observed snapshot only.",
   },
   {
-    range: "65–79",
-    label: "Caution",
-    tone: "text-amber-warn",
-    border: "border-amber-warn/25",
-    bg: "bg-amber-warn/[0.06]",
-    body: "One or more signals are outside preferred thresholds. Treat the displayed market data as usable but not authoritative.",
-  },
-  {
-    range: "0–64",
-    label: "Weak",
+    label: "Attention required",
     tone: "text-red-fail",
     border: "border-red-fail/25",
     bg: "bg-red-fail/[0.06]",
-    body: "Material disagreement, staleness or thin liquidity. The displayed data may misrepresent the current market.",
+    body: "The collected evidence contradicted a documented band or needs review. It does not establish fraud or intent.",
+  },
+  {
+    label: "Warning",
+    tone: "text-amber-warn",
+    border: "border-amber-warn/25",
+    bg: "bg-amber-warn/[0.06]",
+    body: "A measured condition is notable, such as concentration or an outlier. It is descriptive, not a safety verdict.",
+  },
+  {
+    label: "Not enough data / Not checked",
+    tone: "text-faint",
+    border: "border-line",
+    bg: "bg-ink-850",
+    body: "A source or required field was unavailable. The result is unknown, not evidence that the token or market failed.",
   },
 ];
 
@@ -82,18 +86,15 @@ export default function HowItWorks() {
 
         <div className="mt-10">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 className="text-sm font-semibold text-paper">What the quality score means</h3>
+            <h3 className="text-sm font-semibold text-paper">How to read classifications</h3>
             <p className="text-[11px] text-faint">
-              A score describes data reliability — never price direction.
+              Thresholds are documented and may use workspace preferences; there is no universal trust score.
             </p>
           </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            {TONES.map((tone) => (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {CLASSIFICATIONS.map((tone) => (
               <div key={tone.label} className={`rounded-md border ${tone.border} ${tone.bg} p-4`}>
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className={`text-sm font-semibold ${tone.tone}`}>{tone.label}</span>
-                  <span className="font-mono text-[11px] text-faint">{tone.range}</span>
-                </div>
+                <span className={`text-sm font-semibold ${tone.tone}`}>{tone.label}</span>
                 <p className="mt-2 text-xs leading-relaxed text-muted">{tone.body}</p>
               </div>
             ))}

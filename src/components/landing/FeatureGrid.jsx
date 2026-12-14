@@ -12,32 +12,32 @@ const FEATURES = [
   {
     icon: Fingerprint,
     title: "Token identity resolution",
-    body: "Confirm that a ticker maps to the mint you think it does. Catch impostor tokens, swapped metadata and unresolved mint accounts.",
+    body: "Compare a submitted ticker with the resolved mint, on-chain mint facts and any external metadata that is available.",
     label: "Solana RPC",
   },
   {
     icon: TimerReset,
     title: "Price freshness",
-    body: "See when each source last updated and whether the displayed price is stale relative to pools that are actively trading.",
+    body: "See the age of returned price observations and compare them with timestamps available for returned pools.",
     label: "Update cadence",
   },
   {
     icon: Droplets,
     title: "Liquidity depth",
-    body: "Measure how much liquidity actually supports the quoted price, where it sits and how much slippage a normal trade would face.",
+    body: "Review returned pool reserves and their distribution. Execution slippage is not estimated without quote or depth data.",
     label: "Pool analysis",
   },
   {
     icon: Activity,
     title: "Trading activity quality",
-    body: "Distinguish broad-based volume from short bursts and concentrated venues that can make a market look healthier than it is.",
+    body: "Review reported volume, buy/sell counts and returned-pool concentration. Unusual patterns are observations, not proof of intent.",
     label: "Volume integrity",
   },
   {
     icon: Waypoints,
-    title: "Cross-source agreement",
-    body: "Compare aggregators and DEX pools side by side. Every material disagreement becomes a visible, timestamped evidence item.",
-    label: "Multi-source",
+    title: "Pool price dispersion",
+    body: "Compare returned pool-price observations within the provider snapshot. This does not independently verify the provider's underlying data.",
+    label: "Snapshot consistency",
   },
   {
     icon: FileText,
@@ -54,7 +54,7 @@ export default function FeatureGrid() {
         <SectionHeading
           eyebrow="Product capabilities"
           title="Six checks. One clear picture of data reliability."
-          description="Every feature exists to answer a specific question about whether the market data in front of you can be trusted."
+          description="Each check answers a specific question about the freshness, consistency and completeness of the returned market data."
         />
 
         <div className="mt-10 grid gap-px overflow-hidden rounded-lg border border-line-soft bg-line-soft sm:grid-cols-2 lg:grid-cols-3">

@@ -12,7 +12,10 @@ export const status = asyncHandler(async (req, res) => {
 });
 
 export const askForReport = asyncHandler(async (req, res) => {
-  const { report, storage } = await getReport(req.params.id, { persist: true });
+  const { report, storage } = await getReport(req.params.id, {
+    persist: true,
+    workspaceKey: req.workspaceKey,
+  });
   const answer = await askReportAgent(report, {
     question: req.body.question,
     history: req.body.history || [],
@@ -27,7 +30,10 @@ export const askForReport = asyncHandler(async (req, res) => {
 
 export const askForToken = asyncHandler(async (req, res) => {
   const query = req.body.query || req.body.tokenId;
-  const { report, storage } = await getReport(query, { persist: true });
+  const { report, storage } = await getReport(query, {
+    persist: true,
+    workspaceKey: req.workspaceKey,
+  });
   const answer = await askReportAgent(report, {
     question: req.body.question,
     history: req.body.history || [],

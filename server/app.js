@@ -13,7 +13,7 @@ import { errorHandler, notFoundHandler } from "./middleware/errorHandler.js";
  * Every response below /api/v1 is produced from real provider calls: Solana
  * JSON-RPC for mint accounts and CoinGecko onchain (or GeckoTerminal when no
  * CoinGecko key is configured) for market data. Supabase is optional and the
- * response meta states when persistence falls back to memory.
+ * response meta reports whether persistence is Supabase, in-memory, or unavailable.
  */
 export function createServer() {
   const app = express();

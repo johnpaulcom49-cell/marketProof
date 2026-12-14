@@ -25,7 +25,8 @@
   /* Type */
   --color-paper: #e9eeeb;
   --color-muted: #97a49f;
-  --color-faint: #66756f;
+  /* Lightened from #66756f (4.0:1) to pass WCAG AA on ink surfaces. */
+  --color-faint: #7d8f88;
 
   /* Semantic */
   --color-amber-warn: #f2b44c;

@@ -6,6 +6,7 @@
  * returned from these functions. The landing page keeps its own clearly
  * labelled preview dataset.
  */
+import { getAccessToken } from "./supabase.js";
 
 export const API_BASE = (
   import.meta.env.VITE_API_URL || "http://localhost:4000/api"
@@ -14,10 +15,16 @@ export const API_BASE = (
 export const LIVE_MODE = true;
 
 async function request(path, options = {}) {
-  const { headers, ...rest } = options;
+  const { headers, includeMeta = false, ...rest } = options;
+  const accessToken = await getAccessToken();
   const response = await fetch(`${API_BASE}${path}`, {
     ...rest,
-    headers: { "Content-Type": "application/json", Accept: "application/json", ...(headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      ...(headers || {}),
+    },
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -32,7 +39,7 @@ async function request(path, options = {}) {
       (Number.isFinite(retryAfterHeader) && retryAfterHeader > 0 ? retryAfterHeader : undefined);
     throw error;
   }
-  return payload.data ?? payload;
+  return includeMeta ? payload : payload.data ?? payload;
 }
 
 /* ------------------------------------------------------------------ */
@@ -58,10 +65,12 @@ export async function getWatchlistQuotes(tokenIds = []) {
 
 export async function investigateToken(query) {
   try {
-    return await request("/v1/investigations", {
+    const response = await request("/v1/investigations", {
       method: "POST",
       body: JSON.stringify({ query }),
+      includeMeta: true,
     });
+    return response.data ? { ...response.data, storage: response.meta?.storage ?? null } : response;
   } catch (error) {
     // A missing token is an empty result, not a service failure.
     if (error.status === 404) return null;
@@ -71,7 +80,10 @@ export async function investigateToken(query) {
 
 export async function getReport(tokenId) {
   try {
-    return await request(`/v1/reports/${encodeURIComponent(tokenId)}`);
+    const response = await request(`/v1/reports/${encodeURIComponent(tokenId)}`, {
+      includeMeta: true,
+    });
+    return response.data ? { ...response.data, storage: response.meta?.storage ?? null } : response;
   } catch (error) {
     if (error.status === 404) return null;
     throw error;
@@ -163,6 +175,10 @@ export async function updateProfile(patch) {
   return request("/v1/profile", { method: "PUT", body: JSON.stringify(patch) });
 }
 
+export async function getProfile() {
+  return request("/v1/profile");
+}
+
 /* ------------------------------------------------------------------ */
 /* Integration status                                                  */
 /* ------------------------------------------------------------------ */
@@ -186,11 +202,25 @@ const STATE_LABEL = {
 
 /** Map the server integration report into the badges the UI renders. */
 export function integrationSources(meta) {
-  const sources = (meta?.integrations || []).map((item) => ({
-    name: item.name,
-    detail: item.detail,
-    state: STATE_LABEL[item.mode] || "configured",
-  }));
+  const sources = (meta?.integrations || []).map((item) => {
+    if (item.name === "Supabase" && meta?.persistence) {
+      const stateByMode = {
+        supabase: "live",
+        memory: "memory",
+        unavailable: "unavailable",
+      };
+      return {
+        name: item.name,
+        detail: meta.persistence.detail || item.detail,
+        state: stateByMode[meta.persistence.mode] || "configured",
+      };
+    }
+    return {
+      name: item.name,
+      detail: item.detail,
+      state: STATE_LABEL[item.mode] || "configured",
+    };
+  });
 
   sources.push({
     name: "MarketProof API",

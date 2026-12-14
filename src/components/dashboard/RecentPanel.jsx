@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, History } from "lucide-react";
-import { Card, CardHeader, EmptyState, ScoreBadge, TokenAvatar } from "../ui.jsx";
+import { Card, CardHeader, EmptyState, StatusPill, TokenAvatar } from "../ui.jsx";
+import { tokenVerificationStatus } from "../../lib/verdict.js";
 import { entryAgeMins, timeAgo } from "../../lib/format.js";
 
 export default function RecentPanel({ entries = [] }) {
@@ -50,7 +51,7 @@ export default function RecentPanel({ entries = [] }) {
                       Investigated {timeAgo(entryAgeMins(entry))}
                     </span>
                   </span>
-                  <ScoreBadge score={token.score} />
+                  <StatusPill status={tokenVerificationStatus(token) || "not_checked"} />
                   <ArrowRight className="h-3.5 w-3.5 shrink-0 text-faint" aria-hidden />
                 </Link>
               </li>

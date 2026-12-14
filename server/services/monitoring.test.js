@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { diffInvestigations, mergeAlerts } from "./monitoring.service.js";
+import {
+  diffInvestigations,
+  getMonitoringStatus,
+  mergeAlerts,
+  runMonitoringCycle,
+} from "./monitoring.service.js";
+import { env } from "../config/env.js";
+import { resetMemoryStore, upsertWatchlistItem } from "./supabase.service.js";
 
 const PREV_AT = "2026-12-12T00:00:00.000Z";
 const CUR_AT = "2026-12-12T01:00:00.000Z";
@@ -210,4 +217,31 @@ describe("monitoring diff", () => {
     assert.equal(merged.length, 2);
     assert.equal(merged[0].id, "a2");
   });
+});
+
+test("monitoring cycles and status stay within the requested workspace", async () => {
+  const previousSupabaseEnabled = env.supabase.enabled;
+  env.supabase.enabled = false;
+  resetMemoryStore();
+  try {
+    await upsertWatchlistItem({ tokenId: "wif", mint: "mint-a" }, "workspace-a");
+    await upsertWatchlistItem({ tokenId: "sol", mint: "mint-b" }, "workspace-b");
+
+    const result = await runMonitoringCycle({
+      trigger: "manual",
+      workspaceKey: "workspace-a",
+      investigateFn: async (id) => ({
+        report: makeReport({ id, generatedAt: CUR_AT }),
+      }),
+    });
+
+    assert.equal(result.checked, 1);
+    assert.deepEqual(result.reports.map((report) => report.id), ["wif"]);
+    assert.deepEqual(result.run.tokenIds, ["wif"]);
+    assert.equal((await getMonitoringStatus({ workspaceKey: "workspace-a" })).lastRun.id, result.run.id);
+    assert.equal((await getMonitoringStatus({ workspaceKey: "workspace-b" })).lastRun, null);
+  } finally {
+    resetMemoryStore();
+    env.supabase.enabled = previousSupabaseEnabled;
+  }
 });

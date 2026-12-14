@@ -53,7 +53,7 @@ const ENDPOINTS = [
     title: "Run an investigation",
     description: "Resolve a token and produce a fresh evidence report.",
     params: "query — string, required. Ticker or mint address.",
-    returns: "Full report object, persisted to the workspace.",
+    returns: "Full report object; persistence status is included and storage errors are explicit.",
   },
   {
     method: "GET",
@@ -273,8 +273,8 @@ export default function DeveloperPage() {
 
   const requestExample = `curl "${API_BASE}/v1/reports/wif" \\
   -H "Accept: application/json"
-# Set REQUIRE_API_KEY=1 on the server to require:
-# Authorization: Bearer $MARKETPROOF_API_KEY`;
+# Production requires authentication: Supabase session for the browser,
+# or Authorization: Bearer $MARKETPROOF_API_KEY for external clients.`;
 
   const investigateExample = `curl -X POST "${API_BASE}/v1/investigations" \\
   -H "Content-Type: application/json" \\
@@ -292,10 +292,11 @@ export default function DeveloperPage() {
   -H "Authorization: Bearer $MARKETPROOF_API_KEY" \\
   -d '{"ids":["wif","jup"]}'
 # Scope required when keyed: monitoring:write.
-# Scheduled runs use the workspace polling interval and persist change alerts.`;
+# Scheduled runs use the workspace polling interval. Change alerts persist when the configured
+# storage is available; failures are reported rather than silently treated as saved.`;
 
   const limits = meta?.limits || { general: 120, investigation: 15, quotes: 30, agent: 20, windowMs: 60000 };
-  const apiKeyRequired = meta?.apiKeyRequired ?? false;
+  const apiKeyRequired = meta?.authenticationRequired ?? meta?.apiKeyRequired ?? false;
 
   return (
     <div className="space-y-5">
@@ -385,13 +386,13 @@ export default function DeveloperPage() {
                   <KeyRound className="h-3.5 w-3.5 text-faint" aria-hidden /> Authentication
                 </span>
                 <span className="font-mono text-[10px] text-faint">
-                  {apiKeyRequired ? "required" : "open + rate limited"}
+                  {apiKeyRequired ? "authentication required" : "open + rate limited"}
                 </span>
               </div>
               <p className="px-4 py-3 text-xs leading-relaxed text-muted">
                 {apiKeyRequired
-                  ? "Send Authorization: Bearer <key> on every request. Keys are issued per workspace by the server operator."
-                  : "Public read endpoints are open and rate limited. Set REQUIRE_API_KEY=1 and MARKETPROOF_API_KEY on the server to enforce bearer keys."}
+                  ? "Browser users sign in with Supabase. External clients send a scoped bearer API key on each request."
+                  : "Public read endpoints are open and rate limited. Production requires authentication; developer API keys are for external clients."}
               </p>
             </div>
           </DocSection>

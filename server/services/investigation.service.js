@@ -41,7 +41,7 @@ export async function investigate(query, { persist = true, workspaceKey = env.wo
     settle(getTokenMarket(identity.mint)),
     settle(getTokenInfo(identity.mint)),
     settle(getMintAccount(identity.mint)),
-    getPreferences(workspaceKey).catch(() => null),
+    getPreferences(workspaceKey),
   ]);
 
   const errors = {
@@ -522,14 +522,15 @@ export async function checkWatchlist(
 
 /** Dashboard aggregate from persisted investigations (never triggers live calls). */
 export async function getDashboard({ workspaceKey = env.workspaceKey } = {}) {
-  const [latest, all, preferences, changeAlerts] = await Promise.all([
-    latestInvestigations({ limit: 5, workspaceKey }),
+  // One deduped fetch serves both the top-5 reports and top-8 recent lists
+  // (latestInvestigations internally scans the newest 50 rows once).
+  const [all, preferences, changeAlerts] = await Promise.all([
     latestInvestigations({ limit: 8, workspaceKey }),
     getPreferences(workspaceKey),
-    listMonitoringAlerts({ limit: 50, workspaceKey }).catch(() => []),
+    listMonitoringAlerts({ limit: 50, workspaceKey }),
   ]);
 
-  const reports = latest.map((row) => reportSummary(row.snapshot || {}));
+  const reports = all.slice(0, 5).map((row) => reportSummary(row.snapshot || {}));
   const recent = all.map((row) => ({
     tokenId: row.tokenId,
     at: row.createdAt ? new Date(row.createdAt).getTime() : Date.now(),

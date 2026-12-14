@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, ShieldCheck } from "lucide-react";
-import { Card, ScoreRing, SampleBadge, StatusIcon, StatusPill, TokenAvatar } from "../ui.jsx";
+import { Card, SampleBadge, StatusIcon, StatusPill, TokenAvatar } from "../ui.jsx";
 import TokenSearch from "../TokenSearch.jsx";
 import { getSampleToken } from "../../data/sampleTokens.js";
 import { priceUSD, pct, shortAddress, timeAgo } from "../../lib/format.js";
@@ -15,12 +15,11 @@ const QUICK_TOKENS = [
 export default function HeroSection() {
   const sample = getSampleToken("wif");
   const keyChecks = sample.checks.filter((check) => check.status !== "pass").slice(0, 3);
-  const scoreTone =
-    sample.score >= 80
-      ? "text-mint-300"
-      : sample.score >= 65
-        ? "text-amber-warn"
-        : "text-red-fail";
+  const sampleStatus = keyChecks.some((check) => check.status === "fail")
+    ? "attention_required"
+    : keyChecks.some((check) => check.status === "warn")
+      ? "warning"
+      : "verified";
 
   return (
     <section className="relative overflow-hidden border-b border-line-soft">
@@ -43,7 +42,7 @@ export default function HeroSection() {
 
           <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted sm:text-base">
             MarketProof investigates the data behind any Solana token — identity, price
-            freshness, liquidity and cross-source agreement — and returns an evidence-backed
+            freshness, liquidity             and consistency within returned market data — and returns an evidence-backed
             report you can actually defend.
           </p>
 
@@ -120,9 +119,14 @@ export default function HeroSection() {
             </div>
 
             <div className="mt-4 grid grid-cols-[auto_1fr] items-center gap-4 border-y border-line-soft bg-ink-900/50 px-5 py-4">
-              <ScoreRing score={sample.score} size={86} strokeWidth={6} label="WIF quality score" />
+              <div className="flex min-h-[86px] min-w-[116px] flex-col justify-center gap-2 rounded-md border border-line-soft bg-ink-850 px-3">
+                <span className="text-[9px] font-semibold tracking-[0.12em] text-faint uppercase">
+                  Sample status
+                </span>
+                <StatusPill status={sampleStatus} />
+              </div>
               <div>
-                <p className={`text-sm font-semibold ${scoreTone}`}>{sample.verdict}</p>
+                <p className="text-sm font-semibold text-paper">{sample.verdict}</p>
                 <p className="mt-1 text-xs leading-relaxed text-muted">
                   Price is {sample.updatedMinsAgo} minutes stale while DEX pools moved{" "}
                   <span className="font-medium text-paper">4.6%</span>.
@@ -149,7 +153,7 @@ export default function HeroSection() {
 
             <div className="flex items-center justify-between border-t border-line-soft px-5 py-3">
               <span className="text-[10px] text-faint">
-                Sources: CoinGecko · Solana RPC · DEX pools
+                Illustrative source labels · simulated values
               </span>
               <Link
                 to={`/app/report/${sample.id}`}
@@ -180,7 +184,7 @@ export default function HeroSection() {
             ["Freshness", "Update cadence"],
             ["Liquidity", "Pool depth"],
             ["Activity", "Volume quality"],
-            ["Consistency", "Source agreement"],
+            ["Consistency", "Pool dispersion"],
           ].map(([title, detail]) => (
             <div key={title} className="px-3 py-4 first:pl-0 sm:px-5">
               <p className="text-[11px] font-semibold tracking-wide text-paper">{title}</p>

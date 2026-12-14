@@ -9,7 +9,7 @@ import {
 } from "../services/supabase.service.js";
 
 export const list = asyncHandler(async (req, res) => {
-  const items = await listWatchlist();
+  const items = await listWatchlist(req.workspaceKey);
   return sendData(res, req, items, { count: items.length });
 });
 
@@ -26,22 +26,22 @@ export const add = asyncHandler(async (req, res) => {
     mint: identity.mint,
     symbol: identity.symbol || body.symbol || null,
     name: identity.name || body.name || null,
-  });
+  }, req.workspaceKey);
 
   return sendData(res, req, item, { stored: true });
 });
 
 export const remove = asyncHandler(async (req, res) => {
-  const result = await removeWatchlistItem(req.params.tokenId);
+  const result = await removeWatchlistItem(req.params.tokenId, req.workspaceKey);
   return sendData(res, req, result);
 });
 
 export const quotes = asyncHandler(async (req, res) => {
   const ids = req.validatedQuery.ids
     ? req.validatedQuery.ids.split(",").map((item) => item.trim()).filter(Boolean)
-    : (await listWatchlist()).map((item) => item.tokenId);
+    : (await listWatchlist(req.workspaceKey)).map((item) => item.tokenId);
 
-  const tokens = await quotesFor(ids);
+  const tokens = await quotesFor(ids, { workspaceKey: req.workspaceKey });
   return sendData(res, req, tokens, {
     requested: ids.length,
     returned: tokens.length,

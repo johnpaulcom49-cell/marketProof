@@ -5,7 +5,10 @@ import { latestInvestigations } from "../services/supabase.service.js";
 
 /** Latest verified report for a token. Runs a fresh investigation (cached). */
 export const show = asyncHandler(async (req, res) => {
-  const { report, storage } = await getReport(req.params.id, { persist: true });
+  const { report, storage } = await getReport(req.params.id, {
+    persist: true,
+    workspaceKey: req.workspaceKey,
+  });
   return sendData(res, req, report, {
     storage,
     provider: report.provider,
@@ -16,7 +19,7 @@ export const show = asyncHandler(async (req, res) => {
 
 export const list = asyncHandler(async (req, res) => {
   const { limit } = req.validatedQuery;
-  const rows = await latestInvestigations({ limit });
+  const rows = await latestInvestigations({ limit, workspaceKey: req.workspaceKey });
   return sendData(
     res,
     req,

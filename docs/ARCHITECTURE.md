@@ -24,7 +24,7 @@ Express (server/)
               ├─ services/onchain        CoinGecko onchain / GeckoTerminal
               ├─ services/report         report + quote builders
               ├─ services/cache          TTL cache, stale-on-error, single-flight
-              └─ services/supabase       persistence (memory fallback)
+              └─ services/supabase       persistence (memory only when unconfigured)
   └─ middleware/*                        CORS, helmet, request ids, rate limits,
                                          API keys, zod validation, error handler
 ```
@@ -178,8 +178,8 @@ to the frontend.
 default 15 minutes) re-investigates watchlist tokens, diffs each new snapshot against
 the previous stored snapshot, and persists change alerts for price/liquidity/volume
 moves, staleness, dispersion increases, buy/sell shifts, worsened verification status
-and new attention findings. Each run and alert is persisted (Supabase or bounded
-memory) with previous/current evidence. Manual checks use the same cycle. The
+and new attention findings. Runs and alerts are stored in Supabase when configured
+and available, or in bounded memory when Supabase is not configured. Manual checks use the same cycle. The
 scheduler is guarded against overlapping runs and stops on shutdown.
 
 ## Persistence
@@ -195,8 +195,10 @@ Supabase tables (see `server/supabase/schema.sql`):
 
 All write paths go through the service role on the server. Row-level security is
 enabled for future per-user access. When Supabase is not configured, a bounded
-in-memory store keeps the same interface and the active mode is reported by `/health`,
-`/v1/meta` and the UI.
+in-memory store keeps the same interface and the active mode is reported by `/health`
+and `/v1/meta`.
+If Supabase is configured but unavailable, persistence operations fail explicitly
+instead of silently substituting in-memory writes.
 
 ## Security
 
@@ -204,7 +206,7 @@ in-memory store keeps the same interface and the active mode is reported by `/he
 - `helmet`, explicit CORS origins, JSON body limits and request timeouts.
 - Zod validation on params, query strings and bodies.
 - Per-route rate limits with `Retry-After` on `429`.
-- Optional bearer API keys; developer keys are stored hashed and shown once.
+- Bearer API keys are required by default in production; developer keys are stored hashed and shown once.
 - Structured logging with redacted errors and a request id per call.
 
 ## Quality rules

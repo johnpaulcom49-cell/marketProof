@@ -1,10 +1,12 @@
-import { env, integrationStatus } from "../config/env.js";
+import { env } from "../config/env.js";
 import { publicTokenCatalog } from "../config/tokens.js";
 import { persistenceStatus } from "../services/supabase.service.js";
+import { integrationStatusWithPersistence } from "../services/integrationStatus.service.js";
 import { cacheSize } from "../services/cache.js";
 import { sendData } from "../utils/response.js";
 
 export function health(req, res) {
+  const persistence = persistenceStatus();
   sendData(
     res,
     req,
@@ -14,14 +16,15 @@ export function health(req, res) {
       version: "0.2.0",
       mode: "live",
       uptimeSeconds: Math.round(process.uptime()),
-      integrations: integrationStatus(),
-      persistence: persistenceStatus(),
+      integrations: integrationStatusWithPersistence(persistence),
+      persistence,
     },
     { cacheEntries: cacheSize() },
   );
 }
 
 export function meta(req, res) {
+  const persistence = persistenceStatus();
   sendData(
     res,
     req,
@@ -31,9 +34,10 @@ export function meta(req, res) {
         indexedTokens: publicTokenCatalog().length,
         source: "canonical-solana-registry",
       },
-      integrations: integrationStatus(),
-      persistence: persistenceStatus(),
+      integrations: integrationStatusWithPersistence(persistence),
+      persistence,
       limits: env.rateLimit,
+      authenticationRequired: env.requireApiKey,
       apiKeyRequired: env.requireApiKey,
       accountsConnected: false,
     },

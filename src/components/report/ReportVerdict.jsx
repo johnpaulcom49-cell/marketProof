@@ -1,18 +1,14 @@
-import { Card, ScoreBar, ScoreRing } from "../ui.jsx";
+import { Card, StatusPill } from "../ui.jsx";
 import {
-  classificationTone,
   tokenCompleteness,
   tokenVerificationLabel,
   tokenVerificationStatus,
-  verdictTone,
-  toneText,
 } from "../../lib/verdict.js";
 import { timeAgo } from "../../lib/format.js";
 
 export default function ReportVerdict({ token }) {
   const verificationStatus = tokenVerificationStatus(token);
   const completeness = tokenCompleteness(token);
-  const tone = verificationStatus ? classificationTone(verificationStatus) : verdictTone(token.score);
   const checks = token.checks || [];
   const legacyCounts = checks.reduce(
     (acc, check) => ({ ...acc, [check.status]: (acc[check.status] || 0) + 1 }),
@@ -42,9 +38,11 @@ export default function ReportVerdict({ token }) {
             Market-data verdict
           </p>
           <div className="mt-4 flex items-center gap-4">
-            <ScoreRing score={token.score} size={124} label={verificationStatus ? "Finding balance" : undefined} />
+            <div className="flex min-h-[124px] min-w-[150px] items-center justify-center rounded-md border border-line-soft bg-ink-900 px-3">
+              <StatusPill status={verificationStatus || "not_checked"} />
+            </div>
             <div>
-              <p className={`text-base leading-snug font-semibold ${toneText[tone]}`}>
+              <p className="text-base leading-snug font-semibold text-paper">
                 {verificationStatus ? tokenVerificationLabel(token) : token.verdict}
               </p>
               <p className="mt-1.5 text-[11px] text-muted">
@@ -61,11 +59,6 @@ export default function ReportVerdict({ token }) {
               </p>
             </div>
           </div>
-          <p className="mt-4 text-[10px] leading-relaxed text-faint">
-            The ring is a compatibility finding balance, not a trust score. Use the classified
-            findings and completeness below. This does not indicate whether the token is a good or
-            bad investment.
-          </p>
         </div>
 
         <div className="p-5">
@@ -75,14 +68,8 @@ export default function ReportVerdict({ token }) {
               <div key={category.key}>
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="text-xs font-medium text-paper">{category.label}</p>
-                  <span className="text-xs font-semibold text-paper tabular-nums">
-                    {category.score}
-                  </span>
+                  <StatusPill status={category.classification || "not_checked"} />
                 </div>
-                {category.classificationLabel && (
-                  <p className="mt-0.5 text-[10px] text-faint">{category.classificationLabel}</p>
-                )}
-                <ScoreBar score={category.score} className="mt-1.5" />
                 <p className="mt-1.5 text-[11px] leading-relaxed text-faint">{category.note}</p>
               </div>
             ))}

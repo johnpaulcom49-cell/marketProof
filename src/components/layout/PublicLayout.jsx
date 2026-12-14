@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, Outlet } from "react-router-dom";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { Logo } from "../ui.jsx";
+import { useAuth } from "../../context/AuthContext.jsx";
 
 const NAV_LINKS = [
   { label: "How verification works", href: "/#how" },
@@ -12,6 +13,9 @@ const NAV_LINKS = [
 
 export function PublicHeader() {
   const [open, setOpen] = useState(false);
+  const { authRequired, user } = useAuth();
+  const workspaceLink = authRequired && !user ? "/auth" : "/app";
+  const workspaceLabel = authRequired && !user ? "Sign in" : "Dashboard";
   return (
     <header className="no-print sticky top-0 z-40 border-b border-line-soft bg-ink-950/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -30,16 +34,16 @@ export function PublicHeader() {
 
         <div className="flex items-center gap-2">
           <Link
-            to="/app"
+            to={workspaceLink}
             className="hidden rounded-md px-3 py-2 text-sm font-medium text-muted transition hover:text-paper sm:block"
           >
-            Sign in
+            {workspaceLabel}
           </Link>
           <Link
-            to="/app/investigate"
+            to={authRequired && !user ? "/auth" : "/app/investigate"}
             className="inline-flex items-center gap-1.5 rounded-md bg-mint-400 px-3.5 py-2 text-sm font-semibold text-ink-950 transition hover:bg-mint-300"
           >
-            Open app <ArrowRight className="h-4 w-4" aria-hidden />
+            {authRequired && !user ? "Sign in" : "Open app"} <ArrowRight className="h-4 w-4" aria-hidden />
           </Link>
           <button
             type="button"

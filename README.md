@@ -17,7 +17,7 @@ fetched from onchain sources; only the landing-page preview is labelled sample d
 - Node.js + Express (JavaScript)
 - CoinGecko onchain API (CoinGecko key optional; keyless GeckoTerminal fallback)
 - Solana JSON-RPC
-- Supabase (optional persistence; in-memory fallback)
+- Supabase Auth and workspace persistence (in-memory fallback for local development)
 
 ## Run locally
 
@@ -35,11 +35,13 @@ pnpm dev
 ```
 
 The frontend defaults to `http://localhost:4000/api`. Override it with
-`VITE_API_URL` (see `.env.example`).
+`VITE_API_URL` (see [Deployment](DEPLOYMENT.md)).
 
 If no CoinGecko key is configured, the API uses CoinGecko's keyless GeckoTerminal
 onchain endpoints and labels that source in `meta`. Without Supabase credentials the
 API uses a bounded in-process store and reports the active persistence mode.
+If configured Supabase storage is unavailable, persistence requests return an
+explicit error instead of being presented as successfully saved to memory.
 
 > Public GeckoTerminal endpoints are aggressively rate limited. Responses are cached
 > with stale-on-error fallback; a `429` from upstream never fabricates a price.
@@ -49,8 +51,16 @@ Build and lint:
 ```bash
 pnpm build
 pnpm lint
-pnpm test   # verification-engine unit tests (node:test, no network)
+pnpm test        # unit + offline HTTP integration tests (node:test, no network)
+pnpm smoke       # live API smoke checks against a running API
+pnpm smoke:deep  # + real WIF investigation, agent ask and monitoring check
 ```
+
+For production smoke checks, set `API_BASE` and `MARKETPROOF_API_KEY` to the
+deployed API URL and a scoped developer key.
+
+Production deployment (Docker API + static frontend, Supabase, env vars):
+see [DEPLOYMENT.md](DEPLOYMENT.md). Hackathon walkthrough: [docs/DEMO.md](docs/DEMO.md).
 
 ## Pages
 
@@ -97,8 +107,9 @@ All responses use `{ "data": ..., "meta": ... }`; errors use
 | GET | `/api/v1/developer` | Developer API overview and key management |
 | GET/PUT | `/api/v1/profile` | Workspace profile |
 
-Set `REQUIRE_API_KEY=1` and `MARKETPROOF_API_KEY` to require
-`Authorization: Bearer <key>` on every route except `/api/health`.
+Production requires authentication on every route except `/api/health`.
+Browser requests use a Supabase Auth session; external clients use scoped
+`Authorization: Bearer <key>` credentials. Local development is open by default.
 
 ## Project structure
 
@@ -126,6 +137,7 @@ server/
 docs/
   ARCHITECTURE.md Data flow, contracts and operating notes
   VERIFICATION.md Classifications, thresholds, formulas and limitations
+  DEMO.md         Hackathon presentation script (live-data walkthrough)
 ```
 
 ## Data and honesty rules
@@ -147,5 +159,6 @@ docs/
 
 Apply `server/supabase/schema.sql` to a Supabase project, then set `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` in `server/.env`. Tables cover profiles, investigations,
-verification findings, watchlists, monitoring preferences and developer API keys.
-Row-level security is enabled; the service role bypasses it server-side.
+verification findings, watchlists, monitoring preferences, monitoring runs/alerts and
+developer API keys. Row-level security is enabled; the service role bypasses it
+server-side. Full instructions: [DEPLOYMENT.md](DEPLOYMENT.md).

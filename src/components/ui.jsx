@@ -10,7 +10,6 @@ import {
   FlaskConical,
   XCircle,
 } from "lucide-react";
-import { toneStyles, verdictTone } from "../lib/verdict.js";
 
 /* ------------------------------------------------------------------ */
 /* Surface primitives                                                  */
@@ -102,24 +101,6 @@ export function SampleBadge({ className = "" }) {
   );
 }
 
-export function ScoreBadge({ score }) {
-  if (score == null || Number.isNaN(score)) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded border border-line bg-ink-800 px-2 py-0.5 text-xs font-semibold text-faint tabular-nums">
-        — <span className="font-normal opacity-70">/ 100</span>
-      </span>
-    );
-  }
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold tabular-nums ${toneStyles[verdictTone(score)]}`}
-    >
-      {score}
-      <span className="font-normal opacity-70">/ 100</span>
-    </span>
-  );
-}
-
 export function StatusIcon({ status, className = "h-4 w-4" }) {
   if (status === "pass" || status === "verified")
     return <CheckCircle2 className={`${className} text-mint-400`} aria-label="Verified" />;
@@ -207,78 +188,6 @@ export function TokenLink({ token, children }) {
 /* ------------------------------------------------------------------ */
 /* Data visualisation primitives                                       */
 /* ------------------------------------------------------------------ */
-
-export function ScoreBar({ score, label, className = "", animate = true }) {
-  const safeScore = Number.isFinite(score) ? score : 0;
-  const tone = verdictTone(safeScore);
-  const color = tone === "strong" ? "bg-mint-400" : tone === "caution" ? "bg-amber-warn" : "bg-red-fail";
-  return (
-    <div className={className}>
-      {label && (
-        <div className="mb-1.5 flex items-baseline justify-between gap-3">
-          <span className="text-xs font-medium text-muted">{label}</span>
-          <span className="ml-auto text-xs font-semibold text-paper tabular-nums">{safeScore}</span>
-        </div>
-      )}
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-ink-700"
-        role="img"
-        aria-label={`${label || "Score"} ${safeScore} out of 100`}
-      >
-        <div
-          className={`h-full rounded-full ${color} ${animate ? "score-fill" : ""}`}
-          style={{ width: `${Math.max(0, Math.min(100, safeScore))}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-export function ScoreRing({ score, size = 120, strokeWidth = 7, label = "Finding balance" }) {
-  const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const tone = verdictTone(score);
-  const stroke = tone === "strong" ? "#34d399" : tone === "caution" ? "#f2b44c" : "#f07373";
-  return (
-    <div
-      className="relative shrink-0"
-      style={{ width: size, height: size }}
-      role="img"
-      aria-label={`${label}: ${score} out of 100`}
-    >
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#222a29"
-          strokeWidth={strokeWidth}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={stroke}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - score / 100)}
-          style={{ transition: "stroke-dashoffset .8s cubic-bezier(.22,.61,.36,1)" }}
-        />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-3xl leading-none font-bold tracking-tight text-paper tabular-nums">
-          {score}
-        </span>
-        <span className="mt-1 text-[10px] font-semibold tracking-[0.14em] text-faint uppercase">
-          / 100
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export function Sparkline({ values, width = 96, height = 28, positive = true }) {
   if (!values?.length) return null;

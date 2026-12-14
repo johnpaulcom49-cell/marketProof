@@ -1,8 +1,9 @@
 import { Link } from "react-router-dom";
 import { Bookmark, BookmarkCheck, TrendingDown, TrendingUp, X } from "lucide-react";
-import { TokenAvatar, ScoreBadge, Sparkline, btnGhost } from "./ui.jsx";
+import { TokenAvatar, StatusPill, Sparkline, btnGhost } from "./ui.jsx";
 import { compactUSD, pct, priceUSD, shortAddress } from "../lib/format.js";
 import { useApp } from "../context/AppContext.jsx";
+import { tokenVerificationStatus } from "../lib/verdict.js";
 
 export function ChangeCell({ value }) {
   if (value === null || value === undefined || Number.isNaN(value)) {
@@ -83,7 +84,7 @@ export function TokenTable({ tokens, currency = "USD", showRemove = false, onRem
             <th scope="col" className="px-3 py-3 text-right max-sm:w-[24%]">Price</th>
             <th scope="col" className="hidden px-3 py-3 text-right sm:table-cell">24h</th>
             <th scope="col" className="hidden px-3 py-3 text-right sm:table-cell">Liquidity</th>
-            <th scope="col" className="px-3 py-3 text-right max-sm:w-[20%]">Score</th>
+            <th scope="col" className="px-3 py-3 text-right max-sm:w-[24%]">Status</th>
             <th scope="col" className="hidden px-3 py-3 lg:table-cell">
               <span className="sr-only">24 hour trend</span>
             </th>
@@ -113,7 +114,7 @@ export function TokenTable({ tokens, currency = "USD", showRemove = false, onRem
                 {compactUSD(token.liquidityUSD, currency)}
               </td>
               <td className="px-3 py-3 text-right">
-                <ScoreBadge score={token.score} />
+                <StatusPill status={tokenVerificationStatus(token) || "not_checked"} />
               </td>
               <td className="hidden px-3 py-3 lg:table-cell">
                 <Sparkline

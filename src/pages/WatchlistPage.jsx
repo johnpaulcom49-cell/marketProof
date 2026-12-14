@@ -6,12 +6,11 @@ import {
   CardHeader,
   EmptyState,
   PageHeader,
-  ScoreBar,
-  ScoreBadge,
   SegmentedControl,
+  StatusPill,
   TokenAvatar,
 } from "../components/ui.jsx";
-import { toneText, verdictTone } from "../lib/verdict.js";
+import { tokenVerificationStatus } from "../lib/verdict.js";
 import TokenSearch from "../components/TokenSearch.jsx";
 import { TokenTable } from "../components/tokens.jsx";
 import StatCard from "../components/dashboard/StatCard.jsx";
@@ -27,8 +26,17 @@ import usePageTitle from "../lib/usePageTitle.js";
 
 const FILTERS = [
   { value: "all", label: "All" },
-  { value: "attention", label: "Needs attention" },
+  { value: "attention", label: "Needs review" },
 ];
+
+const REVIEW_STATUSES = new Set(["attention_required", "warning"]);
+const STATUS_PRIORITY = {
+  attention_required: 0,
+  warning: 1,
+  not_enough_data: 2,
+  not_checked: 3,
+  verified: 4,
+};
 
 export default function WatchlistPage() {
   usePageTitle("Watchlist");
@@ -88,16 +96,23 @@ export default function WatchlistPage() {
     };
   }, []);
 
-  const attention = tokens.filter((token) => Number.isFinite(token.score) && token.score < 80);
-  const scoredTokens = tokens.filter((token) => Number.isFinite(token.score));
-  const averageScore = scoredTokens.length
-    ? Math.round(scoredTokens.reduce((sum, token) => sum + token.score, 0) / scoredTokens.length)
-    : null;
+  const attention = tokens.filter((token) => REVIEW_STATUSES.has(tokenVerificationStatus(token)));
+  const incomplete = tokens.filter((token) =>
+    ["not_enough_data", "not_checked"].includes(tokenVerificationStatus(token)),
+  );
   const watchedAlerts = alerts.filter((alert) => watchlist.includes(alert.tokenId));
   const filtered = filter === "attention" ? attention : tokens;
   const suggestions = catalog.filter((token) => !watchlist.includes(token.id)).slice(0, 4);
 
-  const sortedQuality = useMemo(() => [...tokens].sort((a, b) => a.score - b.score), [tokens]);
+  const sortedQuality = useMemo(
+    () =>
+      [...tokens].sort(
+        (a, b) =>
+          (STATUS_PRIORITY[tokenVerificationStatus(a)] ?? 5) -
+          (STATUS_PRIORITY[tokenVerificationStatus(b)] ?? 5),
+      ),
+    [tokens],
+  );
 
   const checkNow = async () => {
     if (checking || !watchlist.length) return;
@@ -184,19 +199,20 @@ export default function WatchlistPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatCard label="Tracked" value={watchlist.length} unit="tokens" hint="Synced to this workspace" icon={Bookmark} />
         <StatCard
-          label="Average score"
-          value={averageScore ?? "—"}
-          unit={averageScore ? "/ 100" : undefined}
-          hint="Mean data-quality score"
+          label="Needs review"
+          value={watchlist.length && !tokens.length ? "—" : attention.length}
+          unit={attention.length === 1 ? "token" : "tokens"}
+          hint="Latest quotes with warning or attention-required findings"
           icon={Gauge}
+          tone={attention.length ? "warn" : "default"}
         />
         <StatCard
-          label="Needs attention"
-          value={attention.length}
+          label="Evidence incomplete"
+          value={watchlist.length && !tokens.length ? "—" : incomplete.length}
           unit="tokens"
-          hint="Quality score below 80"
+          hint="Checks without enough returned data"
           icon={TriangleAlert}
-          tone={attention.length ? "warn" : "default"}
+          tone={incomplete.length ? "warn" : "default"}
         />
         <StatCard
           label="Watchlist alerts"
@@ -218,7 +234,7 @@ export default function WatchlistPage() {
                 label="Filter watchlist"
                 options={FILTERS.map((item) => ({
                   ...item,
-                  label: item.value === "attention" ? `Needs attention ${attention.length}` : item.label,
+                  label: item.value === "attention" ? `Needs review ${attention.length}` : item.label,
                 }))}
                 value={filter}
                 onChange={setFilter}
@@ -244,13 +260,17 @@ export default function WatchlistPage() {
                 !loaded && watchlist.length
                   ? "Loading quotes…"
                   : tokens.length
-                    ? "No tokens need attention"
-                    : "No tokens tracked yet"
+                      ? "No warnings or attention-required findings"
+                      : error
+                        ? "Quotes unavailable"
+                        : "No tokens tracked yet"
               }
               detail={
                 tokens.length
-                  ? "Every token on this watchlist currently scores 80 or above."
-                  : "Investigate a token and add it to the watchlist to monitor its data quality."
+                    ? "The latest quotes contain no warning or attention-required classifications. Missing checks remain unknown."
+                    : error
+                      ? "The watchlist is saved, but quotes could not be loaded. Check the API connection and retry."
+                      : "Investigate a token and add it to the watchlist to monitor its market data."
               }
               action={
                 <Link
@@ -263,7 +283,7 @@ export default function WatchlistPage() {
             />
           )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft px-5 py-2.5 text-[10px] text-faint">
-            <span>Scores reflect the latest quote snapshot.</span>
+            <span>Statuses reflect the latest market-only check; full reports include additional checks.</span>
             <Link to="/app/settings" className="font-medium text-muted transition hover:text-paper">
               Configure alert thresholds
             </Link>
@@ -273,8 +293,8 @@ export default function WatchlistPage() {
         <div className="space-y-5">
           <Card>
             <CardHeader
-              title="Quality snapshot"
-              subtitle="Lower scores are shown first"
+              title="Evidence snapshot"
+              subtitle="Warnings and attention-required findings appear first"
               action={
                 <span className="font-mono text-[10px] text-faint">{tokens.length} tracked</span>
               }
@@ -293,19 +313,18 @@ export default function WatchlistPage() {
                           {token.name}{" "}
                           <span className="font-normal text-faint">{token.symbol}</span>
                         </Link>
-                        <p className={`text-[10px] ${toneText[verdictTone(token.score)]}`}>
-                          {token.verdict}
-                        </p>
+                        <StatusPill status={tokenVerificationStatus(token) || "not_checked"} />
                       </div>
-                      <ScoreBadge score={token.score} />
+                      <span className="text-[10px] text-faint">
+                        {token.verificationSummary?.completeness?.coveragePct ?? "—"}% evidence coverage
+                      </span>
                     </div>
-                    <ScoreBar score={token.score} className="mt-2.5" />
                   </li>
                 ))}
               </ul>
             ) : (
               <p className="px-5 py-8 text-center text-xs text-muted">
-                Add a token to see its quality breakdown.
+                Add a token to see current classifications.
               </p>
             )}
           </Card>

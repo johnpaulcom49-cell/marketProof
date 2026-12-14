@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { validateRequest } from "../middleware/validate.js";
 import { investigationLimiter } from "../middleware/rateLimit.js";
-import { investigateSchema, paginationSchema } from "../schemas/requests.js";
+import { idParamsSchema, investigateSchema, paginationSchema } from "../schemas/requests.js";
 import * as investigations from "../controllers/investigations.controller.js";
 
 const router = Router();
@@ -15,6 +15,6 @@ router.post(
 
 router.get("/", validateRequest(paginationSchema, "query"), investigations.list);
 
-router.get("/:id", investigations.showStored);
+router.get("/:id", validateRequest(idParamsSchema, "params"), investigations.showStored);
 
 export default router;

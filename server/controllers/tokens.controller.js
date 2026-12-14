@@ -29,8 +29,12 @@ export const search = asyncHandler(async (req, res) => {
 /** Full token snapshot: identity, market, metadata, onchain mint and findings. */
 export const detail = asyncHandler(async (req, res) => {
   const identity = requireToken(req);
-  const { report } = await investigate(identity.mint, { persist: true });
+  const { report, storage } = await investigate(identity.mint, {
+    persist: true,
+    workspaceKey: req.workspaceKey,
+  });
   return sendData(res, req, report, {
+    storage,
     provider: report.provider,
     partial: report.provider.partial,
     stale: report.provider.stale,
@@ -52,14 +56,29 @@ export const pools = asyncHandler(async (req, res) => {
 
 export const info = asyncHandler(async (req, res) => {
   const identity = requireToken(req);
-  const [marketInfo, onchain] = await Promise.all([
+  const [marketInfoResult, onchainResult] = await Promise.allSettled([
     getTokenInfo(identity.mint),
-    getMintAccount(identity.mint).catch(() => null),
+    getMintAccount(identity.mint),
   ]);
+  if (marketInfoResult.status === "rejected") throw marketInfoResult.reason;
+  const onchain =
+    onchainResult.status === "fulfilled" ? onchainResult.value : null;
   return sendData(
     res,
     req,
-    { info: marketInfo.token, onchain },
-    { ...providerMeta(marketInfo), token: identity.id, mint: identity.mint },
+    {
+      info: marketInfoResult.value.token,
+      onchain,
+      onchainStatus: onchain ? "available" : "unavailable",
+      onchainErrorCode:
+        onchainResult.status === "rejected"
+          ? onchainResult.reason?.code || "solana_rpc_unavailable"
+          : null,
+    },
+    {
+      ...providerMeta(marketInfoResult.value),
+      token: identity.id,
+      mint: identity.mint,
+    },
   );
 });

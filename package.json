@@ -10,7 +10,11 @@
     "dev:api": "node server/index.js",
     "build": "vite build",
     "lint": "eslint .",
-    "test": "node --test server/services/verification/verification.test.js server/services/agent.test.js server/services/monitoring.test.js",
+    "test": "node --test server/services/verification/verification.test.js server/services/agent.test.js server/services/fetchJson.test.js server/services/monitoring.test.js server/services/supabase.test.js server/middleware/apiKey.test.js server/integration.test.js",
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:deep": "node scripts/smoke.mjs --deep",
+    "start": "node server/index.js",
+    "start:api": "node server/index.js",
     "preview": "vite preview"
   },
   "dependencies": {

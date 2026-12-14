@@ -17,7 +17,7 @@ const router = Router();
 // Health stays public so process managers and probes do not need a key.
 router.get("/health", meta.health);
 
-// When REQUIRE_API_KEY=1, every route below requires a valid bearer key.
+// In production, browser sessions and scoped developer keys both authenticate requests.
 router.use(optionalApiKey);
 
 router.get("/v1/meta", meta.meta);
